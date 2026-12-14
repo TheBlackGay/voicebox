@@ -1,5 +1,8 @@
 # 外部模型接入 — 实施计划
 
+> **状态：已实现并验证**（2026-12-15）。后端 P1/P2、前端 P3、测试 P4、打包+活体冒烟 P5 全部完成；
+> 实现期补全见 spec §4.1/§5.7/§5.8 与 backend/tests/test_external_models.py。
+
 Spec：`docs/superpowers/specs/2026-12-14-external-models-design.md`（评审通过，5239b9b）
 
 ## P1 后端数据层
