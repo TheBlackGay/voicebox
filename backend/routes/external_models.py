@@ -34,6 +34,13 @@ def _silent_wav(seconds: float = 0.2, rate: int = 8000) -> bytes:
     return buf.getvalue()
 
 
+def _silent_wav_file() -> io.BytesIO:
+    """Silence for the STT probe, with a name hint for the multipart format."""
+    buf = io.BytesIO(_silent_wav())
+    buf.name = "audio.wav"
+    return buf
+
+
 async def _probe(snap) -> models.ExternalModelTestResponse:
     """Round-trip one external row through its capability's litellm call."""
     import litellm
@@ -54,7 +61,7 @@ async def _probe(snap) -> models.ExternalModelTestResponse:
         if snap.capability == "stt":
             result = await litellm.atranscription(
                 model=model,
-                file=(io.BytesIO(_silent_wav()), "audio.wav"),  # filename hint for the multipart format
+                file=_silent_wav_file(),
                 **common,
             )
             text = (getattr(result, "text", None) or "").strip()

@@ -198,10 +198,12 @@ class ExternalSTTBackend(_ExternalBackendBase):
             raise self._fail(e) from e
         return _to_timed_transcript(result)
 
-    def _wav_file(self, audio_path: str):
-        """(file object, filename) pair so litellm sets the multipart name."""
+    def _wav_file(self, audio_path: str) -> io.BytesIO:
+        """BytesIO plus a name hint — litellm's OpenAI adapter rejects tuples."""
         with open(audio_path, "rb") as f:
-            return (io.BytesIO(f.read()), "audio.wav")
+            buf = io.BytesIO(f.read())
+        buf.name = "audio.wav"
+        return buf
 
 
 class ExternalLLMBackend(_ExternalBackendBase):
