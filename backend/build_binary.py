@@ -483,6 +483,8 @@ def build_server(cuda=False, rocm=False):
             # work from the frozen binary.
             "--collect-submodules",
             "litellm",
+            "--collect-data",
+            "litellm",
             "--copy-metadata",
             "litellm",
         ]
