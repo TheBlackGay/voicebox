@@ -51,7 +51,7 @@ PyInstaller `collect_submodules('litellm')`。钉版本于 requirements.txt。
 - `POST` 创建 / `PUT /{id}` / `DELETE /{id}`
 - `POST /{id}/test` → `{ok, detail}`，按能力探测：
   - tts：`aspeech(model, input="ping", response_format="pcm", voice?)` 拿到字节即通
-  - stt：`atranscription(model, file=<0.2s 静音 wav>, language=None)` 拿到文本即通
+  - stt：`atranscription(model, file=<0.2s 静音 wav>, language=None)` 拿到文本即通（静音 wav 由服务端内存生成，无素材文件）
   - llm：`acompletion(model, messages=[{"role":"user","content":"ping"}], max_tokens=1)`
 - 服务层 `backend/services/external_models.py`，仿 `services/settings.py` 的写法；
   default 唯一性在服务层强制（设新 default 时清旧）。
@@ -70,20 +70,55 @@ PyInstaller `collect_submodules('litellm')`。钉版本于 requirements.txt。
 错误处理：litellm 异常（含 `litellm.exceptions.*`）转成带 provider 信息的一句话，交给
 现有 generation / transcribe 错误路径（`describe_generation_error` 等）；不静默回退本地引擎。
 
+### 4.1 协议契合细则（评审补全）
+
+- **STT `transcribe_timed`**：`STTBackend` 协议要求 `transcribe_timed(...) -> TimedTranscript`
+  （backend/backends/__init__.py:252）。外部行映射到 litellm
+  `atranscription(response_format="verbose_json", timestamp_granularities=["word"] 或 ["segment"])`，
+  把 segments/words 填进 TimedTranscript；只要文本时走 `transcribe` → `.text`（words 留 None）。
+- **STT 语言规则**：外部行没有语言表 — `stt_router._resolve` 里的 `stt_language_error(size, language)`
+  对外部 id 跳过校验，language 原样透传给 API；捕获页的语言选择器照旧生效。
+- **TTS `generate(text, voice_prompt, language, seed, instruct)`**：`voice_prompt` 字典忽略
+  （外部 voice 来自行配置 `row.voice`，空则省略参数）；`instruct` 映射到
+  `aspeech(instructions=...)`（litellm 原生支持）；`language` / `seed` 丢弃并文档化。
+- **`create_voice_prompt` / `combine_voice_prompts`**：返回 None（外部无预设 voice；
+  engine_capabilities 旗标已把对应 UI 藏掉）。
+- **`_get_model_path`**：返回 `row.model`（供需要路径/标识的管道回显）。
+- **`ExternalLLMBackend._is_model_cached`**：实现为恒真（远端持有模型），避免 dub
+  translate 的 Qwen 缓存路径误入。
+
 ## 5. 集成接缝
 
 1. **`/models/status`**：每个外部行注入一条 `ModelStatus`：`model_name="external:<capability>:<id>"`、
-   `display_name=label or model`、`downloaded=True`、`remote=True`（字段现成）、无下载进度。
+   `display_name=label or model`、`downloaded=True`、`remote=True`、无下载进度。
+   **注意（评审纠正）**：`remote` 字段现在在 `CapabilityReadiness` 上（backend/models.py:603），
+   `ModelStatus` 没有 — 计划里给 `ModelStatus` 新增 `remote: bool = False`；前端用它隐藏
+   下载进度、改显「外部」徽章。
 2. **引擎选择器**（`EngineModelSelector`）：从 models/status 动态追加外部 TTS 选项，
-   value `external:tts:<id>`；无预设 voice picker（voice 来自配置）。
+   value `external:tts:<id>`；无预设 voice picker（voice 来自配置）。外部 TTS 选项
+   **绕过** `isProfileCompatibleWithEngine` 过滤（EngineModelSelector.tsx:169）— profile voice
+   对外部模型无意义。
 3. **STT 选择器**（CapturesTab / CapturesPage）：追加外部转录条目，值 `external:stt:<id>`；
-   `stt_router` 加分支解析到 `ExternalSTTBackend`。
+   `stt_router` 加分支解析到 `ExternalSTTBackend`。**评审补全**：`stt_model` 在
+   `CaptureSettingsResponse` / `CaptureSettingsUpdate` 上是正则校验
+   `^(base|small|medium|large|turbo|parakeet-v3)$`（backend/models.py:293,349）— 扩展为
+   `…|parakeet-v3|external:<id>`；readiness 按 `get_stt_model_configs()` 查配置处
+   （routes/captures.py:211）加外部分支；前端 `sttModelFullLabel`
+   （app/src/lib/constants/stt.ts）加 external 用例。
 4. **TTS 接线**：`get_tts_backend_for_engine("external:tts:<id>")` 解析行 → `ExternalTTSBackend`；
-   `load_engine_model` 对外部引擎 no-op。
+   `load_engine_model` 对外部引擎 no-op。**评审补全**：该工厂是同步函数、无 DB session
+   （backend/backends/__init__.py:1291）— 行数据由服务层维护内存缓存（启动填充、每次 CRUD
+   刷新），工厂查缓存；`_tts_backends` 全局缓存的实例在 `PUT /{id}` / `DELETE /{id}` 后经
+   `backends.invalidate_external_backends()` 失效，避免编辑 base_url/model/voice 后读到旧实例。
 5. **LLM 归并**：`CaptureSettings` 的 `custom_llm_endpoint/model/api_key` 改为 default `llm` 行的
    视图（getter 读行、setter upsert 行）；旧 DB 列保留不删（回滚保险）。启动迁移：旧列有值且
    无 llm 行时自动建一行（`is_default=True`）。`services/llm.py` 与 `backends/__init__.py` 里对
-   `OpenAICompatLLMBackend` 的 isinstance 判断改指 `ExternalLLMBackend`。
+   `OpenAICompatLLMBackend` 的 isinstance 判断改指 `ExternalLLMBackend`。**评审补全**：
+   生产代码共 **4 处** isinstance — services/llm.py:22、backends/__init__.py:979、
+   routes/llm.py:32,92（/llm/generate 的尺寸校验与 502 整形）、services/dub/translate.py:139
+   （`_resolve_backend` 远端分支）；另有 ~30 处测试引用（test_openai_compat_*、
+   test_dub_translate）随迁移更新。经 `PUT /external-models/{id}` 改 default llm 行时，
+   与捕获设置写路径一样推送 `backends.set_llm_config(...)`。
 6. **`engine_capabilities`**：为 external 引擎出动态条目（能力旗标按外部 TTS 实际支持面：
    无 voice design / 无 custom voice）。
 
@@ -95,6 +130,8 @@ PyInstaller `collect_submodules('litellm')`。钉版本于 requirements.txt。
 - 「添加外部模型」按钮 → Dialog（shadcn + react-hook-form + zod，复用现有模式）：
   能力选择、名称（可选）、base URL、model、API key（password 输入）、voice（仅 TTS 显示）、
   默认开关。
+- **评审补全**：`ModelManagement` 带 `capability` prop 嵌入（ModelsTab.tsx:10）— 外部模型区块
+   按当前 capability 过滤显示对应行；showAll 视图显示全部。
 - 11 语言 i18n（en / zh-CN / zh-TW / ja / ko / es / fr / it / pt-BR / vi / bn）。
 
 ## 7. 依赖与打包
@@ -103,7 +140,8 @@ PyInstaller `collect_submodules('litellm')`。钉版本于 requirements.txt。
 - `backend/voicebox-server.spec` / `build_binary.py`：`collect_submodules('litellm')`；
   验证冻结二进制里 litellm 动态导入完整（aspeech / atranscription / acompletion 三条路径冒烟）。
 - 已知启动开销：litellm import 期从 raw.githubusercontent 拉模型价格表，网络不通时重试 3 次；
-  构建冒烟时测启动耗时，必要时找抑制开关或预置缓存 JSON。
+  构建冒烟时测启动耗时；**计划期决策**（非纯调研）：若拖慢启动则抑制拉取或预置缓存 JSON
+  兜底。
 
 ## 8. 测试
 
