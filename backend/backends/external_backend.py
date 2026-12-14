@@ -32,6 +32,16 @@ from .openai_compat_backend import _build_messages
 
 logger = logging.getLogger(__name__)
 
+def _litellm_model(row) -> str:
+    """litellm needs a provider prefix; bare names mean the OpenAI protocol.
+
+    ``openai/tts-1``, ``azure_tts/gpt-4o-mini-tts`` pass through; ``tts-1``
+    becomes ``openai/tts-1`` (api_base still redirects to the custom server).
+    """
+    model = row.model.strip()
+    return model if "/" in model else f"openai/{model}"
+
+
 TTS_TIMEOUT_SECONDS = 120.0
 STT_TIMEOUT_SECONDS = 600.0
 LLM_TIMEOUT_SECONDS = 120.0
@@ -98,9 +108,9 @@ class ExternalTTSBackend(_ExternalBackendBase):
 
         try:
             result = await litellm.aspeech(
-                model=self.row.model,
+                model=_litellm_model(self.row),
                 input=text,
-                voice=self.row.voice or None,
+                voice=self.row.voice or "alloy",  # litellm's OpenAI TTS adapter requires a voice
                 api_base=self.row.base_url,
                 api_key=self.row.api_key,
                 response_format="wav",
@@ -149,7 +159,7 @@ class ExternalSTTBackend(_ExternalBackendBase):
 
         try:
             result = await litellm.atranscription(
-                model=self.row.model,
+                model=_litellm_model(self.row),
                 file=self._wav_file(audio_path),
                 language=language,
                 api_base=self.row.base_url,
@@ -173,7 +183,7 @@ class ExternalSTTBackend(_ExternalBackendBase):
         granularities = ["word"] if word_timestamps else ["segment"]
         try:
             result = await litellm.atranscription(
-                model=self.row.model,
+                model=_litellm_model(self.row),
                 file=self._wav_file(audio_path),
                 language=language,
                 api_base=self.row.base_url,
@@ -231,7 +241,7 @@ class ExternalLLMBackend(_ExternalBackendBase):
         messages = _build_messages(prompt, system, examples)
         try:
             result = await litellm.acompletion(
-                model=self.row.model,
+                model=_litellm_model(self.row),
                 messages=messages,
                 max_tokens=max_tokens,
                 temperature=temperature,

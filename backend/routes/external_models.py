@@ -40,11 +40,12 @@ async def _probe(snap) -> models.ExternalModelTestResponse:
 
     common = {"api_base": snap.base_url, "api_key": snap.api_key, "timeout": 60}
     try:
+        model = snap.model if "/" in snap.model else f"openai/{snap.model}"
         if snap.capability == "tts":
             result = await litellm.aspeech(
-                model=snap.model,
+                model=model,
                 input="ping",
-                voice=snap.voice,
+                voice=snap.voice or "alloy",
                 response_format="pcm",
                 **common,
             )
@@ -52,14 +53,14 @@ async def _probe(snap) -> models.ExternalModelTestResponse:
             return models.ExternalModelTestResponse(ok=len(audio) > 0, detail=f"{len(audio)} bytes")
         if snap.capability == "stt":
             result = await litellm.atranscription(
-                model=snap.model,
+                model=model,
                 file=io.BytesIO(_silent_wav()),
                 **common,
             )
             text = (getattr(result, "text", None) or "").strip()
             return models.ExternalModelTestResponse(ok=True, detail=text or "(empty transcript)")
         result = await litellm.acompletion(
-            model=snap.model,
+            model=model,
             messages=[{"role": "user", "content": "ping"}],
             max_tokens=1,
             **common,

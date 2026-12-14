@@ -247,7 +247,7 @@ def test_tts_adapter_maps_litellm_kwargs(litellm_stub, db):
     audio, sr = asyncio.run(backend.generate("hi", {}, language="zh", seed=7, instruct="be calm"))
     assert sr == 24000 and audio.ndim == 1
     kwargs = litellm_stub["aspeech"][0]
-    assert kwargs["model"] == "tts-1"
+    assert kwargs["model"] == "openai/tts-1"  # bare names get the openai prefix
     assert kwargs["voice"] == "nova"
     assert kwargs["api_base"] == "http://x/v1"
     assert kwargs["instructions"] == "be calm"
@@ -280,7 +280,7 @@ def test_llm_adapter_uses_acompletion(litellm_stub, db):
     assert backend._is_model_cached() is True
     assert asyncio.run(backend.generate("ping", system="s", examples=[("a", "b")])) == "pong"
     kwargs = litellm_stub["acompletion"][0]
-    assert kwargs["model"] == "llama3"
+    assert kwargs["model"] == "openai/llama3"
     assert kwargs["messages"][0] == {"role": "system", "content": "s"}
 
 
