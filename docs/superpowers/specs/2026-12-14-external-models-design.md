@@ -89,7 +89,7 @@ DELETE 之后持久化的 stt_model / engine 指向已删行（工厂/路由缓�
 - **`_get_model_path`**：返回 `row.model`（供需要路径/标识的管道回显）。
 - **`ExternalLLMBackend._is_model_cached`**：实现为恒真（远端持有模型），避免 dub
   translate 的 Qwen 缓存路径误入。
-- **`ExternalLLMBackend.model_size`**：property → `row.model`。routes/llm.py:33 的 remote 分支读
+- **`ExternalLLMBackend.model_size`**：property → `row.model`。routes/llm.py:35 的 remote 分支读
   `backend.model_size`，services/llm.py:23（`resolve_model_size`）也返回它作持久化标签 —
   缺了它 /llm/generate 的 remote 路径 AttributeError 500（OpenAICompatLLMBackend 同法，
   openai_compat_backend.py:62）。
