@@ -81,7 +81,8 @@ DELETE 之后持久化的 stt_model / engine 指向已删行（工厂/路由缓�
 - **STT 语言规则**：外部行没有语言表 — `stt_router._resolve` 里的 `stt_language_error(size, language)`
   对外部 id 跳过校验，language 原样透传给 API；捕获页的语言选择器照旧生效。
 - **TTS `generate(text, voice_prompt, language, seed, instruct)`**：`voice_prompt` 字典忽略
-  （外部 voice 来自行配置 `row.voice`，空则省略参数）；`instruct` 映射到
+  （外部 voice 来自行配置 `row.voice`；空则发 `alloy` —— litellm 的 OpenAI TTS
+  适配器强制要求 voice 字符串）；`instruct` 映射到
   `aspeech(instructions=...)`（litellm 原生支持）；`language` / `seed` 丢弃并文档化。
 - **`create_voice_prompt` / `combine_voice_prompts`**：返回 None（外部无预设 voice）。运行时守卫是
   profiles.py 的 `CLONING_ENGINES` / `DESIGN_ENGINES` 检查（profiles.py:706-707）— 外部引擎
@@ -135,6 +136,12 @@ DELETE 之后持久化的 stt_model / engine 指向已删行（工厂/路由缓�
    与捕获设置写路径一样推送 `backends.set_llm_config(...)`。
 6. **`engine_capabilities`**：为 external 引擎出动态条目（能力旗标按外部 TTS 实际支持面：
    无 voice design / 无 custom voice）。
+7. **枚举校验扩展**（实现期补全）：`GenerationRequest` 等 4 处 engine 正则加
+   `|external:tts:\d+`；readiness 的 speech / dictation / transcription 能力加外部分支
+   （`_external_capability`：ready + remote=true，行不存在则 needs_setup）；
+   `require_speech_model_downloaded` 对外部引擎天然 no-op（config 查不到即返回）。
+8. **litellm provider 前缀**（实现期补全）：裸 model 名自动加 `openai/` 前缀
+   （`_litellm_model`）—— litellm 要求 provider 前缀，api_base 仍指向自定义服务器。
 
 ## 6. UI（模型页）
 

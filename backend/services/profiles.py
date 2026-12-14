@@ -191,6 +191,11 @@ def validate_profile_engine(profile, engine: str) -> None:
     if unavailable:
         raise ValueError(unavailable)
 
+    if engine.startswith("external:tts:"):
+        # Shell model: the voice comes from the external row config, so every
+        # profile works as a carrier — skip the engine-compatibility gate.
+        return
+
     voice_type = getattr(profile, "voice_type", None) or "cloned"
 
     if voice_type == "preset":
@@ -671,6 +676,10 @@ async def create_voice_prompt_for_profile(
 
     voice_type = getattr(profile, "voice_type", None) or "cloned"
     validate_profile_engine(profile, engine)
+
+    if engine.startswith("external:tts:"):
+        # Shell model ignores voice prompts; the external row's voice wins.
+        return {}
 
     # ── Preset profiles: return engine-specific voice reference ──
     if voice_type == "preset":

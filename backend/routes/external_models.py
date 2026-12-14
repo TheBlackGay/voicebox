@@ -38,7 +38,7 @@ async def _probe(snap) -> models.ExternalModelTestResponse:
     """Round-trip one external row through its capability's litellm call."""
     import litellm
 
-    common = {"api_base": snap.base_url, "api_key": snap.api_key, "timeout": 60}
+    common = {"api_base": snap.base_url, "api_key": snap.api_key or "EMPTY", "timeout": 60}
     try:
         model = snap.model if "/" in snap.model else f"openai/{snap.model}"
         if snap.capability == "tts":
@@ -49,12 +49,12 @@ async def _probe(snap) -> models.ExternalModelTestResponse:
                 response_format="pcm",
                 **common,
             )
-            audio = getattr(result, "audio", None) or b""
+            audio = getattr(result, "content", None) or getattr(result, "audio", None) or b""
             return models.ExternalModelTestResponse(ok=len(audio) > 0, detail=f"{len(audio)} bytes")
         if snap.capability == "stt":
             result = await litellm.atranscription(
                 model=model,
-                file=io.BytesIO(_silent_wav()),
+                file=(io.BytesIO(_silent_wav()), "audio.wav"),  # filename hint for the multipart format
                 **common,
             )
             text = (getattr(result, "text", None) or "").strip()

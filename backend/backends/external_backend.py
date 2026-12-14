@@ -112,14 +112,16 @@ class ExternalTTSBackend(_ExternalBackendBase):
                 input=text,
                 voice=self.row.voice or "alloy",  # litellm's OpenAI TTS adapter requires a voice
                 api_base=self.row.base_url,
-                api_key=self.row.api_key,
+                api_key=self.row.api_key or "EMPTY",  # OpenAI SDK demands a key even for custom api_base
                 response_format="wav",
                 instructions=instruct or None,
                 timeout=TTS_TIMEOUT_SECONDS,
             )
         except Exception as e:
             raise self._fail(e) from e
-        audio = getattr(result, "audio", None) or b""
+        # litellm hands back the raw HTTP body (HttpxBinaryResponseContent);
+        # some provider shapes expose .audio instead — accept both.
+        audio = getattr(result, "content", None) or getattr(result, "audio", None) or b""
         if not audio:
             raise RuntimeError(f"External TTS endpoint {redact_url(self.row.base_url)} returned no audio")
         data, sample_rate = sf.read(io.BytesIO(audio), dtype="float32")
@@ -163,7 +165,7 @@ class ExternalSTTBackend(_ExternalBackendBase):
                 file=self._wav_file(audio_path),
                 language=language,
                 api_base=self.row.base_url,
-                api_key=self.row.api_key,
+                api_key=self.row.api_key or "EMPTY",  # OpenAI SDK demands a key even for custom api_base
                 timeout=STT_TIMEOUT_SECONDS,
             )
         except Exception as e:
@@ -187,7 +189,7 @@ class ExternalSTTBackend(_ExternalBackendBase):
                 file=self._wav_file(audio_path),
                 language=language,
                 api_base=self.row.base_url,
-                api_key=self.row.api_key,
+                api_key=self.row.api_key or "EMPTY",  # OpenAI SDK demands a key even for custom api_base
                 response_format="verbose_json",
                 timestamp_granularities=granularities,
                 timeout=STT_TIMEOUT_SECONDS,
@@ -246,7 +248,7 @@ class ExternalLLMBackend(_ExternalBackendBase):
                 max_tokens=max_tokens,
                 temperature=temperature,
                 api_base=self.row.base_url,
-                api_key=self.row.api_key,
+                api_key=self.row.api_key or "EMPTY",  # OpenAI SDK demands a key even for custom api_base
                 timeout=LLM_TIMEOUT_SECONDS,
             )
         except Exception as e:

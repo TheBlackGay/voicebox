@@ -109,7 +109,7 @@ class GenerationRequest(BaseModel):
     instruct: str | None = Field(None, max_length=500)
     engine: str | None = Field(
         default=None,
-        pattern="^(qwen|qwen_custom_voice|qwen_voice_design|luxtts|chatterbox|chatterbox_turbo|tada|kokoro|omnivoice|zonos3|cosyvoice3)$",
+        pattern="^(qwen|qwen_custom_voice|qwen_voice_design|luxtts|chatterbox|chatterbox_turbo|tada|kokoro|omnivoice|zonos3|cosyvoice3|external:tts:\d+)$",
     )
     personality: bool = Field(
         default=False,
@@ -418,7 +418,7 @@ class MCPClientBindingResponse(BaseModel):
     profile_id: str | None = None
     default_engine: str | None = Field(
         None,
-        pattern="^(qwen|qwen_custom_voice|qwen_voice_design|luxtts|chatterbox|chatterbox_turbo|tada|kokoro|omnivoice|zonos3|cosyvoice3)$",
+        pattern="^(qwen|qwen_custom_voice|qwen_voice_design|luxtts|chatterbox|chatterbox_turbo|tada|kokoro|omnivoice|zonos3|cosyvoice3|external:tts:\d+)$",
     )
     default_personality: bool = False
     last_seen_at: datetime | None = None
@@ -437,7 +437,7 @@ class MCPClientBindingUpsert(BaseModel):
     profile_id: str | None = None
     default_engine: str | None = Field(
         None,
-        pattern="^(qwen|qwen_custom_voice|qwen_voice_design|luxtts|chatterbox|chatterbox_turbo|tada|kokoro|omnivoice|zonos3|cosyvoice3)$",
+        pattern="^(qwen|qwen_custom_voice|qwen_voice_design|luxtts|chatterbox|chatterbox_turbo|tada|kokoro|omnivoice|zonos3|cosyvoice3|external:tts:\d+)$",
     )
     default_personality: bool = False
 
@@ -456,7 +456,7 @@ class SpeakRequest(BaseModel):
     )
     engine: str | None = Field(
         None,
-        pattern="^(qwen|qwen_custom_voice|qwen_voice_design|luxtts|chatterbox|chatterbox_turbo|tada|kokoro|omnivoice|zonos3|cosyvoice3)$",
+        pattern="^(qwen|qwen_custom_voice|qwen_voice_design|luxtts|chatterbox|chatterbox_turbo|tada|kokoro|omnivoice|zonos3|cosyvoice3|external:tts:\d+)$",
     )
     personality: bool | None = Field(
         None,
