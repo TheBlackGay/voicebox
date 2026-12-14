@@ -64,11 +64,13 @@ PyInstaller `collect_submodules('litellm')`。钉版本于 requirements.txt。
 | 类 | 调用的 litellm API | 映射 |
 | --- | --- | --- |
 | `ExternalTTSBackend` | `litellm.aspeech` | `model=row.model`、`input=text`、`voice=row.voice or None`、`api_base=row.base_url`、`api_key=row.api_key or None`、`response_format="wav"`、`timeout=120` → 字节 → soundfile 解码为 (ndarray, sample_rate) |
-| `ExternalSTTBackend` | `litellm.atranscription` | `model=row.model`、`file=<wav bytes io>`、`language=row 请求语言 or None`、`api_base`、`api_key`、`timeout=600` → `.text` |
+| `ExternalSTTBackend` | `litellm.atranscription` | `model=row.model`、`file=<wav bytes io>`、`language=row 请求语言 or None`、`api_base`、`api_key`、`timeout=600` → `.text`；`transcribe_timed` 的调用形状见 §4.1；`unload_model` no-op（stt_router._unload_idle 会调） |
 | `ExternalLLMBackend` | `litellm.acompletion` | `model`、`messages`、`api_base`、`api_key`、`timeout=120`；取代 `OpenAICompatLLMBackend` |
 
 错误处理：litellm 异常（含 `litellm.exceptions.*`）转成带 provider 信息的一句话，交给
 现有 generation / transcribe 错误路径（`describe_generation_error` 等）；不静默回退本地引擎。
+DELETE 之后持久化的 stt_model / engine 指向已删行（工厂/路由缓存 miss）同样经现有错误路径
+给一句话，不静默回退。
 
 ### 4.1 协议契合细则（评审补全）
 
@@ -81,11 +83,19 @@ PyInstaller `collect_submodules('litellm')`。钉版本于 requirements.txt。
 - **TTS `generate(text, voice_prompt, language, seed, instruct)`**：`voice_prompt` 字典忽略
   （外部 voice 来自行配置 `row.voice`，空则省略参数）；`instruct` 映射到
   `aspeech(instructions=...)`（litellm 原生支持）；`language` / `seed` 丢弃并文档化。
-- **`create_voice_prompt` / `combine_voice_prompts`**：返回 None（外部无预设 voice；
-  engine_capabilities 旗标已把对应 UI 藏掉）。
+- **`create_voice_prompt` / `combine_voice_prompts`**：返回 None（外部无预设 voice）。运行时守卫是
+  profiles.py 的 `CLONING_ENGINES` / `DESIGN_ENGINES` 检查（profiles.py:706-707）— 外部引擎
+  永不进入；engine_capabilities 旗标只负责隐藏 UI。
 - **`_get_model_path`**：返回 `row.model`（供需要路径/标识的管道回显）。
 - **`ExternalLLMBackend._is_model_cached`**：实现为恒真（远端持有模型），避免 dub
   translate 的 Qwen 缓存路径误入。
+- **`ExternalLLMBackend.model_size`**：property → `row.model`。routes/llm.py:33 的 remote 分支读
+  `backend.model_size`，services/llm.py:23（`resolve_model_size`）也返回它作持久化标签 —
+  缺了它 /llm/generate 的 remote 路径 AttributeError 500（OpenAICompatLLMBackend 同法，
+  openai_compat_backend.py:62）。
+- **`ExternalTTSBackend._is_model_cached(model_size=None)`**：恒真。流式端点的 else 分支
+  （backends/__init__.py:1012）与 dub/voice.py:158 会对外部引擎 duck-type 调用它；§9 的
+  「流式 TTS 不支持外部」在流式端点显式门控，此方法作 duck-type 兜底。
 
 ## 5. 集成接缝
 
@@ -102,9 +112,13 @@ PyInstaller `collect_submodules('litellm')`。钉版本于 requirements.txt。
    `stt_router` 加分支解析到 `ExternalSTTBackend`。**评审补全**：`stt_model` 在
    `CaptureSettingsResponse` / `CaptureSettingsUpdate` 上是正则校验
    `^(base|small|medium|large|turbo|parakeet-v3)$`（backend/models.py:293,349）— 扩展为
-   `…|parakeet-v3|external:<id>`；readiness 按 `get_stt_model_configs()` 查配置处
-   （routes/captures.py:211）加外部分支；前端 `sttModelFullLabel`
-   （app/src/lib/constants/stt.ts）加 external 用例。
+   `^(base|small|medium|large|turbo|parakeet-v3|external:stt:\d+)$`；readiness 按
+   `get_stt_model_configs()` 查配置处（routes/captures.py:211）加外部分支；前端
+   `sttModelFullLabel`（app/src/lib/constants/stt.ts）加 external 用例。**入口补全**：
+   routes/transcription.py:110-145 的 STT_MODEL_SIZES 校验与路由前 `stt_language_error`、
+   routes/openai_compat.py:693、mcp_server/tools.py:336、services/dub/transcribe.py:48
+   （`pick_whisper_size`）都接受 `external:stt:<id>`；路由 `_is_model_cached`（经
+   `stt_engine()` 对未知 id 委托 whisper）对外部 id 视为 cached/loaded，跳过下载/202 流程。
 4. **TTS 接线**：`get_tts_backend_for_engine("external:tts:<id>")` 解析行 → `ExternalTTSBackend`；
    `load_engine_model` 对外部引擎 no-op。**评审补全**：该工厂是同步函数、无 DB session
    （backend/backends/__init__.py:1291）— 行数据由服务层维护内存缓存（启动填充、每次 CRUD
