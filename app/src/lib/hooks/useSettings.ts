@@ -5,6 +5,8 @@ import type {
   CaptureSettingsUpdate,
   GenerationSettings,
   GenerationSettingsUpdate,
+  HfSettings,
+  HfSettingsUpdate,
 } from '@/lib/api/types';
 
 const CAPTURE_SETTINGS_KEY = ['settings', 'captures'] as const;
@@ -81,8 +83,7 @@ export function useGenerationSettings() {
   });
 
   const mutation = useMutation({
-    mutationFn: (patch: GenerationSettingsUpdate) =>
-      apiClient.updateGenerationSettings(patch),
+    mutationFn: (patch: GenerationSettingsUpdate) => apiClient.updateGenerationSettings(patch),
     onMutate: async (patch) => {
       await queryClient.cancelQueries({ queryKey: GENERATION_SETTINGS_KEY });
       const previous = queryClient.getQueryData<GenerationSettings>(GENERATION_SETTINGS_KEY);
@@ -108,5 +109,37 @@ export function useGenerationSettings() {
     settings: query.data,
     isLoading: query.isLoading,
     update: mutation.mutate,
+  };
+}
+
+const HF_SETTINGS_KEY = ['settings', 'huggingface'] as const;
+
+/**
+ * Hook for the HuggingFace download accelerator (mirror endpoint + token).
+ * Unlike capture/generation settings these persist in the backend's per-user
+ * config file rather than SQLite, and the backend applies them to a running
+ * huggingface_hub immediately — no optimistic update needed.
+ */
+export function useHfSettings() {
+  const queryClient = useQueryClient();
+
+  const query = useQuery({
+    queryKey: HF_SETTINGS_KEY,
+    queryFn: () => apiClient.getHfSettings(),
+    staleTime: Infinity,
+  });
+
+  const mutation = useMutation({
+    mutationFn: (patch: HfSettingsUpdate) => apiClient.updateHfSettings(patch),
+    onSuccess: (data: HfSettings) => {
+      queryClient.setQueryData(HF_SETTINGS_KEY, data);
+    },
+  });
+
+  return {
+    settings: query.data,
+    isLoading: query.isLoading,
+    isSaving: mutation.isPending,
+    save: mutation.mutate,
   };
 }

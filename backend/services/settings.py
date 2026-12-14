@@ -12,8 +12,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from ..database import CaptureSettings as DBCaptureSettings
-from ..database import GenerationSettings as DBGenerationSettings
+from ..database import CaptureSettings as DBCaptureSettings, GenerationSettings as DBGenerationSettings
 from ..utils.capture_chords import (
     default_push_to_talk_chord,
     default_toggle_to_talk_chord,
@@ -79,7 +78,18 @@ def _apply_patch(row: Any, patch: dict[str, Any]) -> None:
 
 def get_capture_settings(db: Session) -> DBCaptureSettings:
     """Return the capture settings row, creating it with defaults if missing."""
-    return _get_or_create_capture_row(db)
+    row = _get_or_create_capture_row(db)
+    # The external-models table is the source of truth for the custom-LLM
+    # fields; overlay the default LLM row so the API reports what the Models
+    # page shows (the legacy columns stay as a rollback copy).
+    from .external_models import custom_llm_view
+
+    llm_row = custom_llm_view(db)
+    if llm_row is not None:
+        row.custom_llm_endpoint = llm_row.base_url
+        row.custom_llm_model = llm_row.model
+        row.custom_llm_api_key = llm_row.api_key
+    return row
 
 
 def update_capture_settings(db: Session, patch: dict[str, Any]) -> DBCaptureSettings:
@@ -94,34 +104,48 @@ def update_capture_settings(db: Session, patch: dict[str, Any]) -> DBCaptureSett
     _apply_patch(row, patch)
     db.commit()
     db.refresh(row)
-    _sync_llm_backend_config(row)
+    if {"custom_llm_endpoint", "custom_llm_model", "custom_llm_api_key"} & set(patch):
+        # Write-through: the external LLM row is the source of truth.
+        from .external_models import apply_custom_llm_update, custom_llm_view
+
+        apply_custom_llm_update(db, row.custom_llm_endpoint, row.custom_llm_model, row.custom_llm_api_key)
+        llm_row = custom_llm_view(db)
+        if llm_row is not None:
+            row.custom_llm_endpoint = llm_row.base_url
+            row.custom_llm_model = llm_row.model
+            row.custom_llm_api_key = llm_row.api_key
+            db.commit()
+            db.refresh(row)
+    _sync_llm_backend_config(row.custom_llm_endpoint, row.custom_llm_model, row.custom_llm_api_key)
     return row
 
 
-def _sync_llm_backend_config(row: DBCaptureSettings) -> None:
-    """Push the persisted custom-LLM endpoint into the backend module state.
+def _sync_llm_backend_config(endpoint: str | None, model: str | None, api_key: str | None) -> None:
+    """Push the custom-LLM endpoint triple into the backend module state.
 
-    Called after every capture-settings write and once on startup from
-    ``bootstrap_llm_backend_config``. Keeps the runtime dispatch in
-    ``backends.get_llm_backend()`` in sync with what the DB row holds so
-    the user's next refinement / personality call routes to the new URL
-    without a restart.
+    Called after every capture-settings write, after external-model CRUD,
+    and once on startup from ``bootstrap_llm_backend_config``. Keeps the
+    runtime dispatch in ``backends.get_llm_backend()`` in sync so the user's
+    next refinement / personality call routes to the new URL without a
+    restart.
     """
     # Imported inline to avoid a circular import at module load — the
     # backends package pulls in HF patches that in turn import services.
     from .. import backends
 
-    backends.set_llm_config(
-        endpoint=row.custom_llm_endpoint,
-        model=row.custom_llm_model,
-        api_key=row.custom_llm_api_key,
-    )
+    backends.set_llm_config(endpoint=endpoint, model=model, api_key=api_key)
 
 
 def bootstrap_llm_backend_config(db: Session) -> None:
     """Seed the backend LLM config from the persisted row on server startup."""
+    from .external_models import custom_llm_view
+
+    llm_row = custom_llm_view(db)
+    if llm_row is not None:
+        _sync_llm_backend_config(llm_row.base_url, llm_row.model, llm_row.api_key)
+        return
     row = _get_or_create_capture_row(db)
-    _sync_llm_backend_config(row)
+    _sync_llm_backend_config(row.custom_llm_endpoint, row.custom_llm_model, row.custom_llm_api_key)
 
 
 def get_generation_settings(db: Session) -> DBGenerationSettings:

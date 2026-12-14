@@ -9,3 +9,4 @@ soundfile
 librosa
 python-multipart
 huggingface_hub
+litellm==1.113.4

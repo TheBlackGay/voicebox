@@ -7,16 +7,16 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
 from .. import config
+from .migrations import run_migrations
 from .models import (
-    Base,
     AudioChannel,
+    Base,
     EffectPreset,
     Generation,
     GenerationVersion,
     ProfileChannelMapping,
     VoiceProfile,
 )
-from .migrations import run_migrations
 from .seed import backfill_generation_versions, seed_builtin_presets
 
 logger = logging.getLogger(__name__)
@@ -72,10 +72,12 @@ def init_db() -> None:
             db.add(default_channel)
 
             for profile in db.query(VoiceProfile).all():
-                db.add(ProfileChannelMapping(
-                    profile_id=profile.id,
-                    channel_id=default_channel.id,
-                ))
+                db.add(
+                    ProfileChannelMapping(
+                        profile_id=profile.id,
+                        channel_id=default_channel.id,
+                    )
+                )
             db.commit()
     finally:
         db.close()

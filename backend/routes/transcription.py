@@ -107,7 +107,7 @@ async def transcribe_audio(
         whisper_model = transcribe.get_whisper_model()
         model_size = model if model else whisper_model.model_size
 
-        if model_size not in STT_MODEL_SIZES:
+        if model_size not in STT_MODEL_SIZES and not model_size.startswith("external:stt:"):
             raise HTTPException(
                 status_code=400,
                 detail=f"Invalid model size '{model_size}'. Must be one of: {', '.join(STT_MODEL_SIZES)}",

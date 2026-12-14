@@ -210,12 +210,7 @@ def speakers_of(db: Session, project_id: str) -> list[DubSpeaker]:
 
 
 def lines_of(db: Session, project_id: str) -> list[DubLine]:
-    return (
-        db.query(DubLine)
-        .filter(DubLine.project_id == project_id)
-        .order_by(DubLine.position, DubLine.start)
-        .all()
-    )
+    return db.query(DubLine).filter(DubLine.project_id == project_id).order_by(DubLine.position, DubLine.start).all()
 
 
 def translations_of(db: Session, project_id: str, language: str) -> dict[str, DubLineTranslation]:
@@ -248,8 +243,9 @@ def replace_lines(db: Session, project: DubProject, rows: list[dict]) -> list[Du
     """
     speakers = speakers_of(db, project.id)
     speaker = speakers[0] if speakers else None
-    _delete_line_takes(db, project.id, db.query(DubLineTranslation)
-                       .filter(DubLineTranslation.project_id == project.id).all())
+    _delete_line_takes(
+        db, project.id, db.query(DubLineTranslation).filter(DubLineTranslation.project_id == project.id).all()
+    )
     db.query(DubLineTranslation).filter(DubLineTranslation.project_id == project.id).delete()
     db.query(DubLine).filter(DubLine.project_id == project.id).delete()
     created: list[DubLine] = []
@@ -337,9 +333,7 @@ def project_payload(db: Session, project: DubProject, *, detail: bool = False) -
         "consent_at": _iso(project.consent_at),
         "created_at": _iso(project.created_at),
         "updated_at": _iso(project.updated_at),
-        "active_job": next(
-            (jobs.job_payload(j) for j in latest if j.status in jobs.ACTIVE_STATUSES), None
-        ),
+        "active_job": next((jobs.job_payload(j) for j in latest if j.status in jobs.ACTIVE_STATUSES), None),
         "last_job": jobs.job_payload(latest[0]) if latest else None,
     }
     if detail:
@@ -405,8 +399,17 @@ def translation_payload(row: DubLineTranslation | None, take_state: str = "none"
     }
 
 
-LINE_ISSUES = ("overflow", "tight", "translation_failed", "synthesis_failed", "missing_voice",
-               "empty_translation", "wrong_language", "check_translation", "low_confidence")
+LINE_ISSUES = (
+    "overflow",
+    "tight",
+    "translation_failed",
+    "synthesis_failed",
+    "missing_voice",
+    "empty_translation",
+    "wrong_language",
+    "check_translation",
+    "low_confidence",
+)
 
 
 # Shown on the row but not counted as something to fix.
@@ -436,8 +439,9 @@ def line_issues(line: DubLine, row: DubLineTranslation | None, take_state: str, 
     return issues
 
 
-def line_payload(line: DubLine, translation: DubLineTranslation | None, take_state: str = "none",
-                 language: str | None = None) -> dict:
+def line_payload(
+    line: DubLine, translation: DubLineTranslation | None, take_state: str = "none", language: str | None = None
+) -> dict:
     return {
         "id": line.id,
         "position": line.position,
@@ -468,9 +472,7 @@ def lines_payload(db: Session, project: DubProject, language: str | None, only_i
     lines = lines_of(db, project.id)
     translations = translations_of(db, project.id, language) if language else {}
     states = _take_states(db, project, language, lines, translations)
-    rows = [
-        line_payload(line, translations.get(line.id), states.get(line.id, "none"), language) for line in lines
-    ]
+    rows = [line_payload(line, translations.get(line.id), states.get(line.id, "none"), language) for line in lines]
     if not only_issues:
         return rows
     return [row for row in rows if any(issue not in WARNING_ISSUES for issue in row["issues"])]
@@ -539,8 +541,11 @@ def relink(db: Session, project: DubProject, path: str) -> None:
     if (_source_kind(src) == "subtitles") != (project.source_kind == "subtitles"):
         raise ProjectError("That isn't the same kind of file this project was made from.", code="fingerprint_mismatch")
     if not project.source_fingerprint:
-        raise ProjectError("This project's original file was never identified, so a moved copy can't be "
-                           "verified. Start a new dub from it instead.", code="fingerprint_unknown")
+        raise ProjectError(
+            "This project's original file was never identified, so a moved copy can't be "
+            "verified. Start a new dub from it instead.",
+            code="fingerprint_unknown",
+        )
     if store.file_fingerprint(src) != project.source_fingerprint:
         raise ProjectError("That isn't the same file this project was made from.", code="fingerprint_mismatch")
     project.source_path = str(src.resolve())
@@ -563,8 +568,9 @@ def patch_lines(db: Session, project: DubProject, body: DubLinesPatch) -> dict:
         if line is None:
             raise ProjectError(f"Line {edit.id} isn't in this project.", status=404, code="line_not_found")
         if edit.delete:
-            _delete_line_takes(db, project.id, db.query(DubLineTranslation)
-                               .filter(DubLineTranslation.line_id == line.id).all())
+            _delete_line_takes(
+                db, project.id, db.query(DubLineTranslation).filter(DubLineTranslation.line_id == line.id).all()
+            )
             db.query(DubLineTranslation).filter(DubLineTranslation.line_id == line.id).delete()
             db.delete(line)
             deleted.append(line.id)
@@ -607,15 +613,17 @@ def patch_lines(db: Session, project: DubProject, body: DubLinesPatch) -> dict:
     translations = translations_of(db, project.id, language) if language else {}
     states = _take_states(db, project, language, touched, translations)
     return {
-        "lines": [line_payload(line, translations.get(line.id), states.get(line.id, "none"), language)
-                  for line in touched],
+        "lines": [
+            line_payload(line, translations.get(line.id), states.get(line.id, "none"), language) for line in touched
+        ],
         "deleted": deleted,
         "stale": sum(1 for state in states.values() if state == "stale"),
     }
 
 
-def import_source_subtitles(db: Session, project: DubProject, text: str, force: bool = False,
-                            preview: bool = False) -> dict:
+def import_source_subtitles(
+    db: Session, project: DubProject, text: str, force: bool = False, preview: bool = False
+) -> dict:
     """Replace the lines with source-language subtitle cues (skips transcription).
 
     ``preview`` only reports what the import would do and changes nothing.
@@ -632,11 +640,19 @@ def import_source_subtitles(db: Session, project: DubProject, text: str, force: 
         .count()
     )
     if preview:
-        return {"lines": len(cues), "replaces": len(lines_of(db, project.id)), "translations": has_work,
-                "preview": True}
+        return {
+            "lines": len(cues),
+            "replaces": len(lines_of(db, project.id)),
+            "translations": has_work,
+            "preview": True,
+        }
     if any(job.kind == "analyze" for job in jobs.active_jobs(db, project.id)):
-        raise ProjectError("The project is still being analyzed, which would replace these lines. "
-                           "Cancel it or wait for it to finish, then import.", status=409, code="analysis_running")
+        raise ProjectError(
+            "The project is still being analyzed, which would replace these lines. "
+            "Cancel it or wait for it to finish, then import.",
+            status=409,
+            code="analysis_running",
+        )
     if has_work and not force:
         raise ProjectError(
             "Importing source subtitles replaces every line and its translations.",
@@ -659,8 +675,10 @@ def delete_project(db: Session, project: DubProject) -> None:
     if jobs.running_job_id() in {j.id for j in jobs.active_jobs(db, project.id)}:
         raise ProjectError("A job is still stopping; try again in a moment.", status=409, code="busy")
     take_ids = [
-        row.generation_id for row in db.query(DubLineTranslation)
-        .filter(DubLineTranslation.project_id == project.id, DubLineTranslation.generation_id.isnot(None))
+        row.generation_id
+        for row in db.query(DubLineTranslation).filter(
+            DubLineTranslation.project_id == project.id, DubLineTranslation.generation_id.isnot(None)
+        )
     ]
     db.query(DubExport).filter(DubExport.project_id == project.id).delete()
     db.query(DubLineTranslation).filter(DubLineTranslation.project_id == project.id).delete()
@@ -759,15 +777,25 @@ def _delete_takes_and_clones(db: Session, project_id: str, take_ids: list[str]) 
 # -- media ----------------------------------------------------------------------
 
 MEDIA_TYPES = {
-    ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".mkv": "video/x-matroska",
-    ".webm": "video/webm", ".wav": "audio/wav", ".mp3": "audio/mpeg", ".m4a": "audio/mp4",
-    ".flac": "audio/flac", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".aac": "audio/aac",
+    ".mp4": "video/mp4",
+    ".m4v": "video/mp4",
+    ".mov": "video/quicktime",
+    ".mkv": "video/x-matroska",
+    ".webm": "video/webm",
+    ".wav": "audio/wav",
+    ".mp3": "audio/mpeg",
+    ".m4a": "audio/mp4",
+    ".flac": "audio/flac",
+    ".ogg": "audio/ogg",
+    ".opus": "audio/ogg",
+    ".aac": "audio/aac",
     ".jpg": "image/jpeg",
 }
 
 
-def media_file(project: DubProject, kind: str, language: str | None = None, line_id: str | None = None,
-               db: Session | None = None) -> Path | None:
+def media_file(
+    project: DubProject, kind: str, language: str | None = None, line_id: str | None = None, db: Session | None = None
+) -> Path | None:
     """Path for GET /dub/projects/{id}/media/{kind}. Read-only; takes resolve only inside the project."""
     if kind == "source":
         return store.source_path(project)

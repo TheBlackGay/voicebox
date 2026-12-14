@@ -26,8 +26,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import backend.app  # noqa: F401
 from backend.database import Base
 from backend.models import GenerationRequest, VoiceProfileCreate
-from backend.services.profiles import create_profile
 from backend.services import settings as settings_service
+from backend.services.profiles import create_profile
 
 
 class _StopAfterCapture(Exception):
@@ -69,9 +69,7 @@ async def _make_personality_profile(test_db):
 
 
 @pytest.mark.asyncio
-async def test_generate_speak_in_character_uses_configured_refinement_model(
-    test_db, mock_profiles_dir, monkeypatch
-):
+async def test_generate_speak_in_character_uses_configured_refinement_model(test_db, mock_profiles_dir, monkeypatch):
     from backend.routes import generations as generations_route
 
     settings_service.update_capture_settings(test_db, {"llm_model": "1.7B"})
@@ -100,9 +98,7 @@ async def test_generate_speak_in_character_uses_configured_refinement_model(
 
 
 @pytest.mark.asyncio
-async def test_generate_speak_in_character_picks_up_changed_refinement_model(
-    test_db, mock_profiles_dir, monkeypatch
-):
+async def test_generate_speak_in_character_picks_up_changed_refinement_model(test_db, mock_profiles_dir, monkeypatch):
     """A different llm_model setting should reach the LLM call unchanged —
     proves the value is read fresh per request, not cached."""
     from backend.routes import generations as generations_route
@@ -133,9 +129,7 @@ async def test_generate_speak_in_character_picks_up_changed_refinement_model(
 
 
 @pytest.mark.asyncio
-async def test_compose_in_character_uses_configured_refinement_model(
-    test_db, mock_profiles_dir, monkeypatch
-):
+async def test_compose_in_character_uses_configured_refinement_model(test_db, mock_profiles_dir, monkeypatch):
     from backend.routes import profiles as profiles_route
 
     settings_service.update_capture_settings(test_db, {"llm_model": "1.7B"})

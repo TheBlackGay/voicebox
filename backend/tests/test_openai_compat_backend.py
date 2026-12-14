@@ -26,6 +26,7 @@ from backend.backends import (
     reset_backends,
     set_llm_config,
 )
+from backend.backends.external_backend import ExternalLLMBackend
 from backend.backends.openai_compat_backend import OpenAICompatLLMBackend
 
 
@@ -47,9 +48,7 @@ class FakeOpenAIServer:
                 length = int(self.headers.get("Content-Length") or 0)
                 raw = self.rfile.read(length)
                 body = json.loads(raw) if raw else None
-                server.requests.append(
-                    {"path": self.path, "headers": dict(self.headers), "body": body}
-                )
+                server.requests.append({"path": self.path, "headers": dict(self.headers), "body": body})
                 status, payload = server.script(self.path, self.headers, body)
                 data = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
                 self.send_response(status)
@@ -182,25 +181,25 @@ async def test_empty_choices_raises_value_error():
 def test_dispatch_switches_between_remote_and_builtin():
     set_llm_config("http://localhost:1/v1", "m", None)
     remote = get_llm_backend()
-    assert isinstance(remote, OpenAICompatLLMBackend)
+    assert isinstance(remote, ExternalLLMBackend)
     assert get_llm_backend() is remote, "same config must reuse the cached instance"
 
     set_llm_config("http://localhost:2/v1", "m", "key")
     rotated = get_llm_backend()
     assert rotated is not remote
-    assert rotated.endpoint == "http://localhost:2/v1"
-    assert rotated.api_key == "key"
+    assert rotated.row.base_url == "http://localhost:2/v1"
+    assert rotated.row.api_key == "key"
 
     set_llm_config("", "", "")
     assert _OPENAI_COMPAT_CACHE_KEY not in _llm_backends
-    assert not isinstance(get_llm_backend(), OpenAICompatLLMBackend)
+    assert not isinstance(get_llm_backend(), ExternalLLMBackend)
 
 
 def test_dispatch_requires_both_endpoint_and_model():
     set_llm_config("http://localhost:1/v1", None, None)
-    assert not isinstance(get_llm_backend(), OpenAICompatLLMBackend)
+    assert not isinstance(get_llm_backend(), ExternalLLMBackend)
     set_llm_config(None, "m", None)
-    assert not isinstance(get_llm_backend(), OpenAICompatLLMBackend)
+    assert not isinstance(get_llm_backend(), ExternalLLMBackend)
 
 
 def test_capture_settings_response_never_echoes_the_api_key():
@@ -231,7 +230,7 @@ def test_settings_write_syncs_dispatch_and_readiness(tmp_path):
             db,
             {"custom_llm_endpoint": "http://localhost:1/v1", "custom_llm_model": "m", "custom_llm_api_key": "k"},
         )
-        assert isinstance(get_llm_backend(), OpenAICompatLLMBackend)
+        assert isinstance(get_llm_backend(), ExternalLLMBackend)
 
         from backend.backends import get_llm_model_configs
         from backend.routes.captures import _llm_readiness
@@ -243,10 +242,10 @@ def test_settings_write_syncs_dispatch_and_readiness(tmp_path):
 
         reset_backends()
         settings_service.bootstrap_llm_backend_config(db)
-        assert isinstance(get_llm_backend(), OpenAICompatLLMBackend)
+        assert isinstance(get_llm_backend(), ExternalLLMBackend)
 
         row = settings_service.update_capture_settings(db, {"custom_llm_endpoint": None})
-        assert not isinstance(get_llm_backend(), OpenAICompatLLMBackend)
+        assert not isinstance(get_llm_backend(), ExternalLLMBackend)
         assert _llm_readiness(row, llm_cfg).display_name == llm_cfg.display_name
     finally:
         db.close()
@@ -264,9 +263,7 @@ def test_routes_round_trip_through_fake_server(tmp_path):
     from backend.database.models import Base
     from backend.routes import captures as captures_routes, llm as llm_routes, settings as settings_routes
 
-    engine = create_engine(
-        f"sqlite:///{tmp_path / 'routes.db'}", connect_args={"check_same_thread": False}
-    )
+    engine = create_engine(f"sqlite:///{tmp_path / 'routes.db'}", connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
     session_factory = sessionmaker(bind=engine)
 
@@ -321,7 +318,7 @@ def test_routes_round_trip_through_fake_server(tmp_path):
     assert "unreachable" in res.text
 
     client.put("/settings/captures", json={"custom_llm_endpoint": None, "custom_llm_model": None})
-    assert not isinstance(get_llm_backend(), OpenAICompatLLMBackend)
+    assert not isinstance(get_llm_backend(), ExternalLLMBackend)
     readiness = client.get("/capture/readiness").json()
     assert readiness["llm"]["display_name"] != "remote-model"
 
@@ -345,12 +342,11 @@ async def test_refinement_and_personality_record_remote_model_label():
 
     with FakeOpenAIServer(lambda *_: _chat_reply("Refined.")) as server:
         set_llm_config(server.base_url, "remote-model", None)
-        text, size = await refinement.refine_transcript(
-            "um hello", refinement.RefinementFlags(), model_size="0.6B"
-        )
+        text, size = await refinement.refine_transcript("um hello", refinement.RefinementFlags(), model_size="0.6B")
         assert (text, size) == ("Refined.", "remote-model")
         result = await personality.rewrite_as_profile("A pirate.", "hello", model_size="0.6B")
         assert result.model_size == "remote-model"
+
 
 SECRET = "s3cret-value"
 LEAKY_ENDPOINT = f"https://bob:{SECRET}@llm.example.com/v1?api_key={SECRET}"
@@ -414,6 +410,7 @@ async def test_missing_content_does_not_leak_endpoint_credentials(monkeypatch, c
     with pytest.raises(ValueError, match="No choices") as excinfo:
         await backend.generate(prompt="x")
     _leak_check(excinfo, caplog)
+
 
 @pytest.mark.asyncio
 async def test_quoted_query_secret_echoed_in_body_does_not_leak(monkeypatch, caplog):

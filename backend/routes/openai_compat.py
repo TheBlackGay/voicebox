@@ -235,6 +235,8 @@ def resolve_stt_model(model: str, default_size: str) -> str:
     """Map the request's transcription ``model`` onto a Whisper size."""
     from ..backends import get_stt_model_configs
 
+    if model.startswith("external:stt:"):
+        return model
     if model in OPENAI_STT_ALIASES:
         return default_size
     for cfg in get_stt_model_configs():

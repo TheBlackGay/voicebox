@@ -18,6 +18,7 @@ import { useServerStore } from '@/stores/serverStore';
 import { useSetupStore } from '@/stores/setupStore';
 import { useUIStore } from '@/stores/uiStore';
 import { CloudSection } from './CloudSection';
+import { HuggingFaceSection } from './HuggingFaceSection';
 import { LanguageSelect } from './LanguageSelect';
 import { SettingRow, SettingSection } from './SettingRow';
 import { ThemeSelect } from './ThemeSelect';
@@ -236,6 +237,8 @@ export function GeneralPage() {
           }
         />
       </SettingSection>
+
+      <HuggingFaceSection />
 
       {health?.cloud_enabled && <CloudSection />}
 

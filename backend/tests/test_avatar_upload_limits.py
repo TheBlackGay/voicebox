@@ -44,9 +44,7 @@ async def test_avatar_over_limit_is_rejected_with_413(captured_upload, monkeypat
 
 @pytest.mark.asyncio
 async def test_avatar_at_limit_is_accepted(captured_upload):
-    await profiles_route.upload_profile_avatar(
-        "p1", _upload("ok.JPG", profiles_route.AVATAR_MAX_FILE_SIZE), None
-    )
+    await profiles_route.upload_profile_avatar("p1", _upload("ok.JPG", profiles_route.AVATAR_MAX_FILE_SIZE), None)
     assert captured_upload == {"size": profiles_route.AVATAR_MAX_FILE_SIZE, "suffix": ".jpg"}
 
 

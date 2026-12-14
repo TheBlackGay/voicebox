@@ -12,9 +12,7 @@ from backend.services.engine_capabilities import check_generation_controls
 
 def test_slovene_is_an_omnivoice_generation_option():
     data = GenerationRequest(profile_id="profile", text="Dober dan.", language="sl")
-    engines = {
-        config.engine for config in get_tts_model_configs() if data.language in config.languages
-    }
+    engines = {config.engine for config in get_tts_model_configs() if data.language in config.languages}
     assert engines == {"omnivoice"}
 
     controls = dict(

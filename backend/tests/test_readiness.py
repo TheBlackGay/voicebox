@@ -202,9 +202,8 @@ def test_deleting_active_model_flips_to_not_downloaded(hf_cache, db):
 def test_cached_model_load_failure_is_error_until_a_load_succeeds(hf_cache, db):
     fake_download(hf_cache, "kokoro")
 
-    with pytest.raises(RuntimeError):
-        with base.model_load_progress("kokoro", is_cached=True):
-            raise RuntimeError("qwen-tts is too old")
+    with pytest.raises(RuntimeError), base.model_load_progress("kokoro", is_cached=True):
+        raise RuntimeError("qwen-tts is too old")
 
     speech = by_id(readiness.get_readiness(db, "kokoro"))["speech"]
     assert speech["state"] == "error"

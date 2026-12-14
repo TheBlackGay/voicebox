@@ -3,10 +3,10 @@ Audio processing utilities.
 """
 
 import math
+
+import librosa
 import numpy as np
 import soundfile as sf
-import librosa
-from typing import Tuple, Optional
 
 
 def normalize_audio(
@@ -16,32 +16,32 @@ def normalize_audio(
 ) -> np.ndarray:
     """
     Normalize audio to target loudness with peak limiting.
-    
+
     Args:
         audio: Input audio array
         target_db: Target RMS level in dB
         peak_limit: Peak limit (0.0-1.0)
-        
+
     Returns:
         Normalized audio array
     """
     # Convert to float32
     audio = audio.astype(np.float32)
-    
+
     # Calculate current RMS
     rms = np.sqrt(np.mean(audio**2))
-    
+
     # Calculate target RMS
-    target_rms = 10**(target_db / 20)
-    
+    target_rms = 10 ** (target_db / 20)
+
     # Apply gain
     if rms > 0:
         gain = target_rms / rms
         audio = audio * gain
-    
+
     # Peak limiting
     audio = np.clip(audio, -peak_limit, peak_limit)
-    
+
     return audio
 
 
@@ -49,15 +49,15 @@ def load_audio(
     path: str,
     sample_rate: int = 24000,
     mono: bool = True,
-) -> Tuple[np.ndarray, int]:
+) -> tuple[np.ndarray, int]:
     """
     Load audio file with normalization.
-    
+
     Args:
         path: Path to audio file
         sample_rate: Target sample rate
         mono: Convert to mono
-        
+
     Returns:
         Tuple of (audio_array, sample_rate)
     """
@@ -85,8 +85,8 @@ def save_audio(
     Raises:
         OSError: If file cannot be written
     """
-    from pathlib import Path
     import os
+    from pathlib import Path
 
     temp_path = f"{path}.tmp"
     try:
@@ -95,7 +95,7 @@ def save_audio(
 
         # Write to temporary file first (explicit format since .tmp
         # extension is not recognised by soundfile)
-        sf.write(temp_path, audio, sample_rate, format='WAV')
+        sf.write(temp_path, audio, sample_rate, format="WAV")
 
         # Atomic rename to final path
         os.replace(temp_path, path)
@@ -217,12 +217,7 @@ def trim_tts_output(
     threshold_linear = 10 ** (silence_threshold_db / 20)
 
     # Compute per-frame RMS
-    rms = np.array(
-        [
-            np.sqrt(np.mean(audio[i * frame_len : (i + 1) * frame_len] ** 2))
-            for i in range(n_frames)
-        ]
-    )
+    rms = np.array([np.sqrt(np.mean(audio[i * frame_len : (i + 1) * frame_len] ** 2)) for i in range(n_frames)])
     is_speech = rms >= threshold_linear
 
     # Find first speech frame
@@ -362,7 +357,7 @@ def validate_reference_audio(
     min_duration: float = 2.0,
     max_duration: float = 30.0,
     min_rms: float = 0.01,
-) -> Tuple[bool, Optional[str]]:
+) -> tuple[bool, str | None]:
     """
     Validate reference audio for voice cloning.
 
@@ -375,9 +370,7 @@ def validate_reference_audio(
     Returns:
         Tuple of (is_valid, error_message)
     """
-    result = validate_and_load_reference_audio(
-        audio_path, min_duration, max_duration, min_rms
-    )
+    result = validate_and_load_reference_audio(audio_path, min_duration, max_duration, min_rms)
     return (result[0], result[1])
 
 
@@ -386,7 +379,7 @@ def validate_and_load_reference_audio(
     min_duration: float = 2.0,
     max_duration: float = 30.0,
     min_rms: float = 0.01,
-) -> Tuple[bool, Optional[str], Optional[np.ndarray], Optional[int]]:
+) -> tuple[bool, str | None, np.ndarray | None, int | None]:
     """
     Validate and load reference audio in a single pass.
 
@@ -418,4 +411,4 @@ def validate_and_load_reference_audio(
 
         return True, None, audio, sr
     except Exception as e:
-        return False, f"Error validating audio: {str(e)}", None, None
+        return False, f"Error validating audio: {e!s}", None, None

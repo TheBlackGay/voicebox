@@ -71,8 +71,13 @@ def test_parse_vtt():
 
 def _seg(start, end, words, **extra):
     text = "".join(w for w, _, _ in words)
-    return {"start": start, "end": end, "text": text,
-            "words": [{"word": w, "start": s, "end": e} for w, s, e in words], **extra}
+    return {
+        "start": start,
+        "end": end,
+        "text": text,
+        "words": [{"word": w, "start": s, "end": e} for w, s, e in words],
+        **extra,
+    }
 
 
 def test_shape_splits_long_lines_at_sentences():
@@ -103,8 +108,21 @@ def test_shape_merges_short_fragments_with_small_gaps():
 
 
 def test_shape_splits_at_speaker_change_and_ignores_lone_words():
-    segs = [_seg(0.0, 4.0, [(" Where", 0.0, 0.4), (" are", 0.5, 0.8), (" you", 0.9, 1.2),
-                            (" going?", 1.3, 1.8), (" Home.", 2.5, 3.0), (" Now", 3.1, 3.4), (" ok", 3.5, 3.9)])]
+    segs = [
+        _seg(
+            0.0,
+            4.0,
+            [
+                (" Where", 0.0, 0.4),
+                (" are", 0.5, 0.8),
+                (" you", 0.9, 1.2),
+                (" going?", 1.3, 1.8),
+                (" Home.", 2.5, 3.0),
+                (" Now", 3.1, 3.4),
+                (" ok", 3.5, 3.9),
+            ],
+        )
+    ]
     turns = [(0.0, 1.0, "A"), (1.0, 1.25, "B"), (1.25, 2.2, "A"), (2.2, 4.0, "B")]
     lines = shaping.shape(segs, turns)
     assert [(line.speaker, line.text) for line in lines] == [("A", "Where are you going?"), ("B", "Home. Now ok")]
@@ -123,7 +141,7 @@ def test_shape_flags_hallucinations():
 def test_window_bounds_cut_in_silence():
     sr = 100
     audio = np.ones(sr * 1300, dtype=np.float32)
-    audio[sr * 605: sr * 606] = 0.0
+    audio[sr * 605 : sr * 606] = 0.0
     bounds = window_bounds(audio, sr)
     assert bounds[0][0] == 0
     assert bounds[-1][1] == len(audio)
@@ -194,8 +212,12 @@ def test_missing_whisper_fails_with_install_action(client, tmp_path, monkeypatch
 @needs_ffmpeg
 def test_target_subtitles_skip_transcription_and_translation(client, tmp_path):
     src = make_video(tmp_path / "clip.mp4", seconds=2.0)
-    body = {"path": str(src), "target_languages": ["es"], "consent": True,
-            "subtitles": {"text": SRT, "role": "target", "language": "es"}}
+    body = {
+        "path": str(src),
+        "target_languages": ["es"],
+        "consent": True,
+        "subtitles": {"text": SRT, "role": "target", "language": "es"},
+    }
     res = client.post("/dub/projects", json=body)
     job = wait_job(client, res.json()["job"]["id"])
     assert job["status"] == "done", job
@@ -209,8 +231,13 @@ def test_target_subtitles_skip_transcription_and_translation(client, tmp_path):
 def test_subtitle_only_project_and_source_import(client, tmp_path):
     srt = tmp_path / "talk.srt"
     srt.write_text(SRT, encoding="utf-8")
-    body = {"path": str(srt), "target_languages": ["de"], "consent": True, "source_language": "en",
-            "options": {"voice": "library", "voice_profile_id": "p1"}}
+    body = {
+        "path": str(srt),
+        "target_languages": ["de"],
+        "consent": True,
+        "source_language": "en",
+        "options": {"voice": "library", "voice_profile_id": "p1"},
+    }
     res = client.post("/dub/projects", json=body)
     assert res.status_code == 200, res.text
     job = wait_job(client, res.json()["job"]["id"])
@@ -220,12 +247,17 @@ def test_subtitle_only_project_and_source_import(client, tmp_path):
     lines = client.get(f"/dub/projects/{pid}/lines").json()["lines"]
     assert lines[0]["source_text"] == "Hello there."
 
-    client.patch(f"/dub/projects/{pid}/lines", json={"language": "de", "edits": [{"id": lines[0]["id"], "translation": "Hallo."}]})
-    preview = client.post(f"/dub/projects/{pid}/subtitles", json={"text": VTT, "role": "source", "preview": True,
-                                                                  "force": True}).json()
+    client.patch(
+        f"/dub/projects/{pid}/lines",
+        json={"language": "de", "edits": [{"id": lines[0]["id"], "translation": "Hallo."}]},
+    )
+    preview = client.post(
+        f"/dub/projects/{pid}/subtitles", json={"text": VTT, "role": "source", "preview": True, "force": True}
+    ).json()
     assert preview == {"role": "source", "lines": 2, "replaces": len(lines), "translations": 1, "preview": True}
     assert [line["id"] for line in client.get(f"/dub/projects/{pid}/lines").json()["lines"]] == [
-        line["id"] for line in lines]
+        line["id"] for line in lines
+    ]
     blocked = client.post(f"/dub/projects/{pid}/subtitles", json={"text": VTT, "role": "source"})
     assert blocked.status_code == 409
     ok = client.post(f"/dub/projects/{pid}/subtitles", json={"text": VTT, "role": "source", "force": True})
@@ -261,8 +293,8 @@ def test_shape_splits_long_segment_without_word_times():
 def test_tighten_bounds_trims_silence_and_joins_unfinished_sentences():
     sr = 1000
     audio = np.zeros(sr * 6, dtype=np.float32)
-    audio[int(1.0 * sr):int(2.0 * sr)] = 0.3
-    audio[int(2.3 * sr):int(3.0 * sr)] = 0.3
+    audio[int(1.0 * sr) : int(2.0 * sr)] = 0.3
+    audio[int(2.3 * sr) : int(3.0 * sr)] = 0.3
     segs = [{"start": 0.5, "end": 2.1, "text": "So in other"}, {"start": 2.2, "end": 5.5, "text": "words, yes."}]
     lines = shaping.shape(segs, audio=audio, sr=sr)
     assert [line.text for line in lines] == ["So in other words, yes."]
@@ -275,10 +307,12 @@ def test_split_lines_keep_flags_and_zero_length_segments_keep_text():
     lines = shaping.shape([{"start": 0.0, "end": 30.0, "text": text, "no_speech_prob": 0.9, "avg_logprob": -1.5}])
     assert len(lines) >= 3
     assert all(line.flags == ["low_confidence"] for line in lines)
-    merged = shaping.shape([
-        _seg(0.0, 1.0, [(" Well", 0.0, 0.4), (" I", 0.5, 0.9)]),
-        {"start": 1.1, "end": 1.1, "text": "yes"},
-    ])
+    merged = shaping.shape(
+        [
+            _seg(0.0, 1.0, [(" Well", 0.0, 0.4), (" I", 0.5, 0.9)]),
+            {"start": 1.1, "end": 1.1, "text": "yes"},
+        ]
+    )
     assert [line.text for line in merged] == ["Well I yes"]
 
 
@@ -288,8 +322,7 @@ def test_target_cues_stay_on_their_own_line(client, tmp_path):
     from backend.services.dub.transcribe import lines_from_cues
 
     db = db_session.SessionLocal()
-    project = DubProject(name="x", source_kind="audio", target_languages=["es"], options={}, artifacts={},
-                         warnings=[])
+    project = DubProject(name="x", source_kind="audio", target_languages=["es"], options={}, artifacts={}, warnings=[])
     db.add(project)
     db.commit()
     cues = [subtitles.Cue(1, 2.0, 2.0, "Cero"), subtitles.Cue(2, 2.0, 2.5, "Corto")]
@@ -315,17 +348,27 @@ def test_damaged_cached_separator_is_not_installed(tmp_path, monkeypatch):
 def test_subtitle_project_refuses_inline_subtitles_and_oversized_text(client, tmp_path):
     srt = tmp_path / "talk.srt"
     srt.write_text(SRT, encoding="utf-8")
-    body = {"path": str(srt), "target_languages": ["es"], "consent": True, "source_language": "en",
-            "options": {"voice": "library", "voice_profile_id": "p1"},
-            "subtitles": {"text": SRT, "role": "target", "language": "es"}}
+    body = {
+        "path": str(srt),
+        "target_languages": ["es"],
+        "consent": True,
+        "source_language": "en",
+        "options": {"voice": "library", "voice_profile_id": "p1"},
+        "subtitles": {"text": SRT, "role": "target", "language": "es"},
+    }
     res = client.post("/dub/projects", json=body)
     assert res.status_code == 400
     assert res.json()["detail"]["code"] == "bad_subtitles"
     assert client.get("/dub/projects").json()["projects"] == []
 
     huge = "字" * (2 * 1024**2)  # 2 M characters, 6 MB of UTF-8
-    body = {"path": str(srt), "target_languages": ["es"], "consent": True, "source_language": "en",
-            "options": {"voice": "library", "voice_profile_id": "p1"}}
+    body = {
+        "path": str(srt),
+        "target_languages": ["es"],
+        "consent": True,
+        "source_language": "en",
+        "options": {"voice": "library", "voice_profile_id": "p1"},
+    }
     pid = client.post("/dub/projects", json=body).json()["project"]["id"]
     res = client.post(f"/dub/projects/{pid}/subtitles", json={"text": huge, "role": "source"})
     assert res.status_code == 422
@@ -443,8 +486,7 @@ def test_resuming_a_subtitle_plan_keeps_newer_imported_subtitles(client, tmp_pat
 
     monkeypatch.setattr(transcribe, "_read_cues", fail_once)
     src = make_video(tmp_path / "clip.mp4", seconds=2.0)
-    body = {"path": str(src), "target_languages": ["es"], "consent": True,
-            "subtitles": {"text": SRT, "role": "source"}}
+    body = {"path": str(src), "target_languages": ["es"], "consent": True, "subtitles": {"text": SRT, "role": "source"}}
     res = client.post("/dub/projects", json=body)
     pid = res.json()["project"]["id"]
     job = wait_job(client, res.json()["job"]["id"])

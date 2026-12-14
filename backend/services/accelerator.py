@@ -27,9 +27,10 @@ import platform
 import shutil
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from typing import Any, Callable, Optional
+from typing import Any
 
 from ..utils.gpu_runtime_guard import runtime_failure
 
@@ -58,18 +59,18 @@ TORCH_KINDS = ("cuda", "xpu", "directml", "mps")
 class SelfTestResult:
     kind: str  # cuda | rocm | xpu | directml | mps | mlx
     device: str  # torch/mlx device this result gates: cuda | xpu | directml | mps | mlx
-    name: Optional[str] = None
+    name: str | None = None
     status: str = "pending"  # pending | passed | failed
-    reason_code: Optional[str] = None
-    reason: Optional[str] = None
-    suggested_fix: Optional[str] = None
-    duration_ms: Optional[float] = None
+    reason_code: str | None = None
+    reason: str | None = None
+    suggested_fix: str | None = None
+    duration_ms: float | None = None
     details: dict[str, Any] = field(default_factory=dict)
     warnings: list[dict[str, str]] = field(default_factory=list)
 
 
 class ProbeFailure(Exception):
-    def __init__(self, code: str, reason: str, fix: Optional[str] = None):
+    def __init__(self, code: str, reason: str, fix: str | None = None):
         super().__init__(reason)
         self.code = code
         self.reason = reason
@@ -84,14 +85,14 @@ _lock = threading.Lock()
 _done = threading.Event()
 _started = False
 _results: dict[str, SelfTestResult] = {}
-_checked_at: Optional[str] = None
+_checked_at: str | None = None
 _settings_preference = "auto"
 
 
 # -- preference --------------------------------------------------------------
 
 
-def _normalize_preference(value: Optional[str]) -> Optional[str]:
+def _normalize_preference(value: str | None) -> str | None:
     if value is None:
         return None
     value = value.strip().lower()
@@ -100,7 +101,7 @@ def _normalize_preference(value: Optional[str]) -> Optional[str]:
     return value if value in DEVICE_PREFERENCES else None
 
 
-def set_settings_preference(value: Optional[str]) -> None:
+def set_settings_preference(value: str | None) -> None:
     """Record the persisted ``device_preference`` setting."""
     global _settings_preference
     _settings_preference = _normalize_preference(value) or "auto"
@@ -509,7 +510,7 @@ def _run_with_timeout(fn: Callable[[], None], timeout: float) -> None:
     def target() -> None:
         try:
             fn()
-        except BaseException as exc:  # noqa: BLE001 -- re-raised on the caller's thread
+        except BaseException as exc:
             box["error"] = exc
 
     thread = threading.Thread(target=target, name="accelerator-probe", daemon=True)
@@ -543,7 +544,10 @@ def _probe(result: SelfTestResult, timeout: float) -> SelfTestResult:
         logger.info("Accelerator self-test passed: %s (%s) in %.0f ms", result.kind, result.name, result.duration_ms)
     else:
         logger.warning(
-            "Accelerator self-test FAILED for %s (%s): %s -- falling back to CPU", result.kind, result.name, result.reason
+            "Accelerator self-test FAILED for %s (%s): %s -- falling back to CPU",
+            result.kind,
+            result.name,
+            result.reason,
         )
     return result
 
@@ -623,7 +627,7 @@ def self_test_running() -> bool:
     return _started and not _done.is_set()
 
 
-def blocked_reason(device: str, wait: float = PROBE_TIMEOUT_SECONDS + 5) -> Optional[str]:
+def blocked_reason(device: str, wait: float = PROBE_TIMEOUT_SECONDS + 5) -> str | None:
     """Why ``device`` must not be used, or None when it's fine to use.
 
     Waits for an in-flight self-test so the first model load sees its result.
@@ -651,7 +655,7 @@ def reset() -> None:
         _done.clear()
 
 
-def _no_accelerator_fix() -> Optional[str]:
+def _no_accelerator_fix() -> str | None:
     try:
         from ..utils.platform_detect import is_amd_rocm_capable
 
@@ -688,7 +692,7 @@ def get_report() -> dict[str, Any]:
         order = (preference,)
 
     selected = "cpu"
-    primary: Optional[SelfTestResult] = None
+    primary: SelfTestResult | None = None
     for dev in order:
         r = by_device.get(dev)
         if r is None:

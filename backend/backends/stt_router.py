@@ -30,21 +30,33 @@ logger = logging.getLogger(__name__)
 class STTModelBusyError(RuntimeError):
     """The STT model is loading or transcribing and can't be unloaded now."""
 
+
 WHISPER = "whisper"
 PARAKEET = "parakeet"
+EXTERNAL = "external"
+EXTERNAL_PREFIX = "external:stt:"
 
 
 def stt_engine(model_size: str | None) -> str:
+    if model_size and model_size.startswith(EXTERNAL_PREFIX):
+        return EXTERNAL
     return PARAKEET if model_size == PARAKEET_MODEL_SIZE else WHISPER
 
 
 class STTRouter:
-    def __init__(self, whisper, parakeet_factory: Callable[[], object]):
+    def __init__(
+        self,
+        whisper,
+        parakeet_factory: Callable[[], object],
+        external_factory: Callable[[str], object] | None = None,
+    ):
         self.whisper = whisper
         self._parakeet_factory = parakeet_factory
+        self._external_factory = external_factory
+        self._external: dict[str, object] = {}
         self._parakeet = None
         self._lock = threading.Lock()
-        self._busy = {WHISPER: 0, PARAKEET: 0}
+        self._busy = {WHISPER: 0, PARAKEET: 0, EXTERNAL: 0}
         self._latest = WHISPER
 
     @property
@@ -58,21 +70,42 @@ class STTRouter:
                 self._parakeet = self._parakeet_factory()
             return self._parakeet
 
-    def _backend(self, engine: str):
+    def _backend(self, engine: str, model_size: str | None = None):
+        if engine == EXTERNAL:
+            return self._external_backend(model_size or "")
         return self.parakeet if engine == PARAKEET else self.whisper
 
-    def _existing(self, engine: str):
+    def _external_backend(self, model_size: str):
+        """Lazily build (and cache) the external backend for *model_size*."""
+        with self._lock:
+            backend = self._external.get(model_size)
+            if backend is None:
+                if self._external_factory is None:
+                    raise KeyError(f"External STT model {model_size!r} is not available")
+                backend = self._external_factory(model_size)
+                self._external[model_size] = backend
+            return backend
+
+    def _existing(self, engine: str, model_size: str | None = None):
+        if engine == EXTERNAL:
+            return self._external.get(model_size or "")
         return self._parakeet if engine == PARAKEET else self.whisper
 
     def _is_model_cached(self, model_size: str) -> bool:
-        return self._backend(stt_engine(model_size))._is_model_cached(model_size)
+        engine = stt_engine(model_size)
+        if engine == EXTERNAL:
+            return True
+        return self._backend(engine)._is_model_cached(model_size)
 
     def is_loaded(self) -> bool:
         """Whether any STT model is resident (device sweeps unload it)."""
         return any(b is not None and b.is_loaded() for b in (self.whisper, self._parakeet))
 
     def is_model_loaded(self, model_size: str) -> bool:
-        backend = self._existing(stt_engine(model_size))
+        engine = stt_engine(model_size)
+        if engine == EXTERNAL:
+            return True
+        backend = self._existing(engine)
         if backend is None or not backend.is_loaded():
             return False
         return stt_engine(model_size) == PARAKEET or backend.model_size == model_size
@@ -89,6 +122,8 @@ class STTRouter:
         engine, so its model (or its files) can't go away underneath it.
         """
         engine = stt_engine(model_size)
+        if engine == EXTERNAL:
+            return False
         with self._lock:
             if self._busy[engine] and (engine == PARAKEET or self.is_model_loaded(model_size)):
                 raise STTModelBusyError(f"The {model_size} model is in use; try again when it finishes.")
@@ -97,7 +132,14 @@ class STTRouter:
             self._existing(engine).unload_model()
             return True
 
+    def invalidate_external(self) -> None:
+        """Drop cached external backends (service CRUD writes call this)."""
+        with self._lock:
+            self._external.clear()
+
     def _unload_idle(self, engine: str) -> None:
+        if engine == EXTERNAL:
+            return  # remote endpoints hold nothing locally
         backend = self._existing(engine)
         if backend is None or self._busy[engine] or not backend.is_loaded():
             return
@@ -111,7 +153,7 @@ class STTRouter:
     async def _use(self, model_size: str):
         engine = stt_engine(model_size)
         other = WHISPER if engine == PARAKEET else PARAKEET
-        backend = self._backend(engine)
+        backend = self._backend(engine, model_size)
         with self._lock:
             self._busy[engine] += 1
             self._latest = engine
@@ -126,6 +168,8 @@ class STTRouter:
 
     def _resolve(self, model_size: str | None, language: str | None) -> str:
         size = model_size or self.model_size
+        if size and size.startswith(EXTERNAL_PREFIX):
+            return size  # external rows carry no language table; pass through
         problem = stt_language_error(size, language)
         if problem:
             raise UnsupportedSTTLanguageError(problem)

@@ -25,11 +25,11 @@ async def llm_generate(request: models.LLMGenerateRequest):
     ``get_llm_model()`` returns that backend and the Qwen-specific size
     validation / download-progress plumbing below is skipped.
     """
-    from ..backends.openai_compat_backend import OpenAICompatLLMBackend
+    from ..backends.external_backend import ExternalLLMBackend
 
     backend = llm.get_llm_model()
 
-    if isinstance(backend, OpenAICompatLLMBackend):
+    if isinstance(backend, ExternalLLMBackend):
         # Custom endpoint owns model selection. The remote server validates
         # its own model name and there's nothing to download locally.
         model_size = backend.model_size
@@ -89,7 +89,7 @@ async def llm_generate(request: models.LLMGenerateRequest):
         )
         return models.LLMGenerateResponse(text=text, model_size=model_size)
     except RuntimeError as e:
-        if isinstance(backend, OpenAICompatLLMBackend):
+        if isinstance(backend, ExternalLLMBackend):
             # The remote backend raises a deliberately short message naming
             # the endpoint and status (no local paths), so the UI can show
             # the user what to fix.

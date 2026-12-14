@@ -10,9 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 BackgroundMode = Literal["separate", "voice_only", "voice_over"]
 VoiceMode = Literal["clone", "library"]
 
-CONSENT_TEXT = (
-    "I have the right to use the voices in this media, and to clone them for this dub."
-)
+CONSENT_TEXT = "I have the right to use the voices in this media, and to clone them for this dub."
 
 
 class DubOptions(BaseModel):

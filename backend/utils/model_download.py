@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +31,7 @@ def get_acceleration_hint() -> str:
 
     return (
         "If HuggingFace is slow or unreachable, put the accelerator variables "
-        f"in the user config file {get_config_file()} (an \"env\" map with "
+        f'in the user config file {get_config_file()} (an "env" map with '
         "HF_TOKEN / HF_ENDPOINT) and restart the app. Downloads automatically "
         "fall back to ModelScope when HuggingFace cannot be reached."
     )
@@ -63,7 +62,7 @@ def _modelscope_snapshot_download(model_id: str, **kwargs) -> str:
 def download_snapshot(
     repo_id: str,
     *,
-    ms_repo_id: Optional[str] = None,
+    ms_repo_id: str | None = None,
     **kwargs,
 ) -> str:
     """Download a model snapshot, preferring HuggingFace and falling back to ModelScope.
@@ -82,11 +81,11 @@ def download_snapshot(
         RuntimeError: when both sources fail, with a hint about accelerator
             environment variables.
     """
-    hf_error: Optional[Exception] = None
+    hf_error: Exception | None = None
     try:
         logger.info("Downloading %s from HuggingFace Hub...", repo_id)
         return _huggingface_snapshot_download(repo_id, **kwargs)
-    except Exception as e:  # noqa: BLE001 - fall back for any hub failure
+    except Exception as e:
         hf_error = e
         logger.warning("HuggingFace download failed (%s); trying ModelScope...", e)
 
@@ -97,7 +96,7 @@ def download_snapshot(
             ms_kwargs["ignore_file_pattern"] = ms_kwargs.pop("ignore_patterns")
         logger.info("Downloading %s from ModelScope...", ms_repo)
         return _modelscope_snapshot_download(ms_repo, **ms_kwargs)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         raise RuntimeError(
             f"Failed to download '{repo_id}' from HuggingFace ({hf_error}) "
             f"and the ModelScope fallback also failed ({e}). {get_acceleration_hint()}"
@@ -107,7 +106,7 @@ def download_snapshot(
 def is_modelscope_cached(
     model_id: str,
     *,
-    required_files: Optional[list[str]] = None,
+    required_files: list[str] | None = None,
 ) -> bool:
     """Check whether a ModelScope snapshot exists in the default cache dir.
 

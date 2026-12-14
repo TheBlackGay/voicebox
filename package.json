@@ -18,6 +18,7 @@
     "generate:api": "./scripts/generate-api.sh",
     "generate:keys": "cd tauri && bun tauri signer generate -w ~/.tauri/voicebox.key",
     "build:server": "./scripts/build-server.sh",
+    "package": "./scripts/build-macos.sh",
     "update:icons": "./scripts/update-icons.sh",
     "convert:assets": "./scripts/convert-assets.sh",
     "lint": "biome lint .",

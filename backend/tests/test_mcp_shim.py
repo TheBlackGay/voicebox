@@ -85,9 +85,7 @@ class FakeMcpServer:
         self.posts.append((sid, body))
         if self.drop_next_response:
             self.drop_next_response = False
-            raise httpx.RemoteProtocolError(
-                "Server disconnected without sending a response.", request=request
-            )
+            raise httpx.RemoteProtocolError("Server disconnected without sending a response.", request=request)
         if body.get("method") == "initialize":
             self.counter += 1
             new_sid = f"s{self.counter}"
@@ -141,9 +139,7 @@ class TestSessionRecovery(unittest.IsolatedAsyncioTestCase):
         await self.client.aclose()
 
     async def send(self, raw: str):
-        await shim._handle_request(
-            self.client, URL, raw, {}, self.session, HEALTH_URL
-        )
+        await shim._handle_request(self.client, URL, raw, {}, self.session, HEALTH_URL)
 
     async def handshake(self):
         await self.send(INITIALIZE)
@@ -227,9 +223,7 @@ class TestSessionRecovery(unittest.IsolatedAsyncioTestCase):
         await self.handshake()
         self.server.restart()
 
-        await self.send(
-            json.dumps({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {}})
-        )
+        await self.send(json.dumps({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {}}))
 
         assert self.out == []
         assert self.server.methods() == [
@@ -243,9 +237,7 @@ class TestSessionRecovery(unittest.IsolatedAsyncioTestCase):
         await self.handshake()
         self.server.always_404 = True
 
-        await self.send(
-            json.dumps({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {}})
-        )
+        await self.send(json.dumps({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {}}))
 
         assert self.out == []
 

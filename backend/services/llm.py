@@ -17,9 +17,9 @@ def resolve_model_size(backend: LLMBackend, requested: str | None) -> str:
     reports its own model name, so the label persisted on captures and
     returned to clients must come from the backend, not the request.
     """
-    from ..backends.openai_compat_backend import OpenAICompatLLMBackend
+    from ..backends.external_backend import ExternalLLMBackend
 
-    if isinstance(backend, OpenAICompatLLMBackend):
+    if isinstance(backend, ExternalLLMBackend):
         return backend.model_size
     return requested or backend.model_size
 

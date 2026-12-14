@@ -31,10 +31,11 @@ import gc
 import logging
 import sys
 import threading
-from typing import Any, Optional, Tuple
+from typing import Any
 
 import numpy as np
 
+from ..utils.cache import cache_voice_prompt, get_cache_key, get_cached_voice_prompt
 from .base import (
     combine_voice_prompts as _combine_voice_prompts,
     empty_device_cache,
@@ -43,7 +44,6 @@ from .base import (
     manual_seed,
     model_load_progress,
 )
-from ..utils.cache import cache_voice_prompt, get_cache_key, get_cached_voice_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -108,9 +108,7 @@ def _clear_codec_layer_cache() -> None:
     a re-sync does not silently drop the fix. Clearing here costs one recompute
     on the next load.
     """
-    module = sys.modules.get(
-        "backend.vendor.higgs_audio_v2_tokenizer.modeling_higgs_audio_v2_tokenizer"
-    )
+    module = sys.modules.get("backend.vendor.higgs_audio_v2_tokenizer.modeling_higgs_audio_v2_tokenizer")
     if module is None:
         return
 
@@ -191,11 +189,7 @@ class OmniVoiceBackend:
             device = self.device
             # fp16 on accelerators, fp32 on CPU and MPS. MPS fp16 underflows
             # in the diffusion loop; CPU fp16 is slower than fp32.
-            dtype = (
-                torch.float16
-                if device in ("cuda", "xpu")
-                else torch.float32
-            )
+            dtype = torch.float16 if device in ("cuda", "xpu") else torch.float32
 
             logger.info("Loading OmniVoice on %s (%s)...", device, dtype)
 
@@ -253,7 +247,7 @@ class OmniVoiceBackend:
         audio_path: str,
         reference_text: str,
         use_cache: bool = True,
-    ) -> Tuple[dict, bool]:
+    ) -> tuple[dict, bool]:
         """Encode reference audio into a reusable voice clone prompt.
 
         Returns the fields of OmniVoice's ``VoiceClonePrompt`` as a plain dict
@@ -263,9 +257,7 @@ class OmniVoiceBackend:
         """
         await self.load_model()
 
-        cache_key = (
-            ("omnivoice_" + get_cache_key(audio_path, reference_text)) if use_cache else None
-        )
+        cache_key = ("omnivoice_" + get_cache_key(audio_path, reference_text)) if use_cache else None
 
         if cache_key:
             cached = get_cached_voice_prompt(cache_key)
@@ -303,18 +295,16 @@ class OmniVoiceBackend:
         return encoded, False
 
     async def combine_voice_prompts(self, audio_paths, reference_texts):
-        return await _combine_voice_prompts(
-            audio_paths, reference_texts, sample_rate=DEFAULT_SAMPLE_RATE
-        )
+        return await _combine_voice_prompts(audio_paths, reference_texts, sample_rate=DEFAULT_SAMPLE_RATE)
 
     async def generate(
         self,
         text: str,
         voice_prompt: dict,
         language: str = "en",
-        seed: Optional[int] = None,
-        instruct: Optional[str] = None,
-    ) -> Tuple[np.ndarray, int]:
+        seed: int | None = None,
+        instruct: str | None = None,
+    ) -> tuple[np.ndarray, int]:
         """
         Generate audio from text using OmniVoice.
 
@@ -340,7 +330,7 @@ class OmniVoiceBackend:
         clone_prompt = self._rebuild_clone_prompt(voice_prompt)
         resolved_language = LANGUAGE_CODE_OVERRIDES.get(language, language)
 
-        def _generate_sync() -> Tuple[np.ndarray, int]:
+        def _generate_sync() -> tuple[np.ndarray, int]:
             if seed is not None:
                 manual_seed(seed, self.device)
 
@@ -382,9 +372,7 @@ class OmniVoiceBackend:
 
         version = voice_prompt.get("format_version")
         if version != _VOICE_CLONE_PROMPT_FORMAT_VERSION:
-            raise ValueError(
-                f"Unsupported OmniVoice voice prompt format version: {version}"
-            )
+            raise ValueError(f"Unsupported OmniVoice voice prompt format version: {version}")
 
         return VoiceClonePrompt(
             ref_audio_tokens=voice_prompt["ref_audio_tokens"],

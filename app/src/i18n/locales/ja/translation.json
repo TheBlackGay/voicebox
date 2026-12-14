@@ -1153,6 +1153,22 @@
       "showLabels": {
         "title": "ラベルを表示",
         "description": "サイドバーを広げて各ページの名前を表示します。"
+      },
+      "huggingface": {
+        "title": "HuggingFace",
+        "description": "ミラーエンドポイントとアクセストークンで HuggingFace からのモデルダウンロードを高速化します。ユーザー設定ファイルに保存されます。",
+        "endpoint": {
+          "title": "エンドポイント",
+          "description": "ダウンロードに使う Hub の URL（例: https://hf-mirror.com）。空の場合 https://huggingface.co を使用します。"
+        },
+        "token": {
+          "title": "アクセストークン",
+          "description": "任意の HuggingFace トークン。限定モデルのアクセスやレート制限の緩和に使われます。"
+        },
+        "updatedTitle": "HuggingFace 設定を保存しました",
+        "updatedDescription": "新しいダウンロードには {{endpoint}} が使われます。",
+        "failedTitle": "保存に失敗しました",
+        "failedDescription": "サーバーが HuggingFace 設定を受け付けませんでした。"
       }
     },
     "generation": {
@@ -1529,6 +1545,55 @@
   "models": {
     "title": "モデル",
     "subtitle": "音声生成および文字起こし用の AI モデルをダウンロードして管理します",
+    "external": {
+      "title": "外部モデル",
+      "addButton": "外部モデルを追加",
+      "empty": "外部モデルはまだありません。OpenAI 互換エンドポイントを追加すると、通常のモデル項目として表示されます。",
+      "addTitle": "外部モデルを追加",
+      "editTitle": "外部モデルを編集",
+      "dialogDescription": "OpenAI 互換エンドポイントを接続します。通常のモデル項目として表示されます。",
+      "selectorLabel": "外部 · {{name}}",
+      "fallback": "外部モデル",
+      "defaultBadge": "デフォルト",
+      "test": "テスト",
+      "setDefault": "デフォルトに設定",
+      "capability": {
+        "tts": "音声生成",
+        "stt": "音声文字起こし",
+        "llm": "言語モデル"
+      },
+      "field": {
+        "capability": "機能",
+        "label": "名称",
+        "baseUrl": "Base URL",
+        "model": "モデル",
+        "apiKey": "API キー",
+        "voice": "ボイス",
+        "isDefault": "この機能のデフォルト"
+      },
+      "placeholder": {
+        "label": "例: OpenAI TTS",
+        "apiKey": "sk-…",
+        "apiKeyConfigured": "設定済み · 空欄で維持",
+        "voice": "例: alloy"
+      },
+      "validation": {
+        "baseUrl": "Base URL を入力してください",
+        "model": "モデルを入力してください"
+      },
+      "deleteDialog": {
+        "title": "外部モデルを削除",
+        "description": "{{name}} を削除しますか？エントリのみ削除され、エンドポイントはそのままです。"
+      },
+      "toast": {
+        "created": "外部モデルを追加しました",
+        "updated": "外部モデルを更新しました",
+        "deleted": "外部モデルを削除しました",
+        "defaultSet": "デフォルトに設定しました",
+        "saveFailed": "保存に失敗しました",
+        "deleteFailed": "削除に失敗しました"
+      }
+    },
     "defaultName": "モデル",
     "unknownSize": "サイズ不明",
     "sections": {
@@ -1593,12 +1658,6 @@
     "migrate": {
       "title": "モデルを移動中",
       "offline": "モデルの移動中はサーバーがオフラインになります。"
-    },
-    "downloadHelp": {
-      "title": "ダウンロード高速化（HuggingFace）",
-      "body": "モデルはまず HuggingFace からダウンロードします。遅い・繋がらない場合は、下の設定を ~/.voicebox/config.json に作成して、アプリを再起動してください。",
-      "cli": "または、ターミナルで手動ダウンロードすることもできます（同じ変数をエクスポートしてください）：",
-      "fallback": "HuggingFace に接続できない場合は、ModelScope（modelscope.cn）に自動フォールバックします。"
     },
     "toast": {
       "downloadFailed": "ダウンロードに失敗しました",

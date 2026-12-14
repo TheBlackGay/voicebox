@@ -77,8 +77,6 @@ def install_higgs_audio_tokenizer() -> bool:
     from ..vendor import higgs_audio_v2_tokenizer as vendored
     from ..vendor.higgs_audio_v2_tokenizer import (
         configuration_higgs_audio_v2_tokenizer as vendored_config,
-    )
-    from ..vendor.higgs_audio_v2_tokenizer import (
         modeling_higgs_audio_v2_tokenizer as vendored_modeling,
     )
 
@@ -95,7 +93,7 @@ def install_higgs_audio_tokenizer() -> bool:
     sys.modules.setdefault(base, vendored)
     sys.modules.setdefault(f"{base}.configuration_higgs_audio_v2_tokenizer", vendored_config)
     sys.modules.setdefault(f"{base}.modeling_higgs_audio_v2_tokenizer", vendored_modeling)
-    setattr(transformers.models, "higgs_audio_v2_tokenizer", vendored)
+    transformers.models.higgs_audio_v2_tokenizer = vendored
 
     # transformers is a _LazyModule whose __getattr__ only fires when normal
     # attribute lookup fails, so a plain setattr wins for
@@ -124,9 +122,7 @@ def _register_with_auto_classes(vendored) -> None:
 
     try:
         AutoConfig.register("higgs_audio_v2_tokenizer", vendored.HiggsAudioV2TokenizerConfig)
-        AutoModel.register(
-            vendored.HiggsAudioV2TokenizerConfig, vendored.HiggsAudioV2TokenizerModel
-        )
+        AutoModel.register(vendored.HiggsAudioV2TokenizerConfig, vendored.HiggsAudioV2TokenizerModel)
     except ValueError as exc:
         logger.debug("auto-class registration skipped: %s", exc)
 

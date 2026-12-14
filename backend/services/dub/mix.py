@@ -95,8 +95,7 @@ class Ducker:
 
         target = active.astype(np.float64)
         fast, self.fast_state = lfilter([self.up], [1, self.up - 1], target, zi=self.fast_state)
-        slow, self.slow_state = lfilter([self.down], [1, self.down - 1], np.maximum(target, fast),
-                                        zi=self.slow_state)
+        slow, self.slow_state = lfilter([self.down], [1, self.down - 1], np.maximum(target, fast), zi=self.slow_state)
         return np.clip(np.maximum(fast, slow), 0, 1).astype(np.float32)
 
 
@@ -217,12 +216,12 @@ def _bus_block(clips: list[_Clip], onsets: list[int], longest: int, a: int, b: i
     """The dub bus and its 'dub is speaking' mask for samples [a, b)."""
     bus = np.zeros(b - a, dtype=np.float32)
     active = np.zeros(b - a, dtype=bool)
-    for clip in clips[bisect.bisect_left(onsets, a - longest):bisect.bisect_left(onsets, b)]:
+    for clip in clips[bisect.bisect_left(onsets, a - longest) : bisect.bisect_left(onsets, b)]:
         start, end = max(a, clip.onset), min(b, clip.onset + clip.frames)
         if end <= start:
             continue
-        bus[start - a:end - a] += _read_mono(clip.path, start - clip.onset, end - start) * clip.gain
-        active[start - a:end - a] = True
+        bus[start - a : end - a] += _read_mono(clip.path, start - clip.onset, end - start) * clip.gain
+        active[start - a : end - a] = True
     return bus, active
 
 
@@ -232,13 +231,22 @@ def mix_fingerprint(db: Session, project: DubProject, language: str) -> str:
     usable = usable_takes(db, project, language)
     takes = sorted(
         (line_id, row.take_fingerprint, row.generation_id, row.fit_factor)
-        for line_id, row in translations.items() if line_id in usable
+        for line_id, row in translations.items()
+        if line_id in usable
     )
     speakers = [(s.id, s.gain_db) for s in projects.speakers_of(db, project.id)]
     lines = [(line.id, line.start) for line in projects.lines_of(db, project.id)]
-    return store.fingerprint("mix", takes, speakers, lines, options.background, options.background_level,
-                             options.duck_background, store.artifact_fingerprint(project, "background"),
-                             store.artifact_fingerprint(project, "hq"))
+    return store.fingerprint(
+        "mix",
+        takes,
+        speakers,
+        lines,
+        options.background,
+        options.background_level,
+        options.duck_background,
+        store.artifact_fingerprint(project, "background"),
+        store.artifact_fingerprint(project, "hq"),
+    )
 
 
 def project_duration(db: Session, project: DubProject) -> float:
@@ -266,8 +274,11 @@ def render_mix(db: Session, project: DubProject, language: str, out: Path) -> Pa
         bed_gain = options.background_level
         duck_db = BED_DUCK_DB if options.duck_background else None
         if bed_path is None:
-            projects.add_warning(project, "separation_unavailable",
-                                 "The separated background is missing, so this mix plays over the original audio.")
+            projects.add_warning(
+                project,
+                "separation_unavailable",
+                "The separated background is missing, so this mix plays over the original audio.",
+            )
             bed_path, bed_gain, duck_db = store.artifact_path(project, "hq"), 1.0, VOICE_OVER_DUCK_DB
     elif options.background == "voice_over":
         bed_path, duck_db = store.artifact_path(project, "hq"), VOICE_OVER_DUCK_DB
@@ -326,5 +337,3 @@ async def run_mix(ctx: JobContext) -> None:
         raise StageError("There are no dubbed lines to mix yet; generate first.", code="nothing_to_mix")
     await ensure_mix(ctx, ctx.db, project, language)
     await ctx.progress(1.0)
-
-

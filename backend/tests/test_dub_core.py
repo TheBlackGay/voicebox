@@ -121,8 +121,7 @@ def test_cancel_running_then_queued_job(client, tmp_path):
             await asyncio.sleep(0.005)
 
     db = db_session.SessionLocal()
-    project = DubProject(name="x", source_kind="audio", target_languages=["es"], options={}, artifacts={},
-                         warnings=[])
+    project = DubProject(name="x", source_kind="audio", target_languages=["es"], options={}, artifacts={}, warnings=[])
     db.add(project)
     db.commit()
     # Submit on the app's loop, where the worker's queue lives.
@@ -151,8 +150,15 @@ def test_missing_source_fails_with_locate_action(client, tmp_path):
     from backend.services.dub import jobs, pipeline
 
     db = db_session.SessionLocal()
-    project = DubProject(name="x", source_kind="video", source_path=str(tmp_path / "gone.mp4"),
-                         target_languages=["es"], options={}, artifacts={}, warnings=[])
+    project = DubProject(
+        name="x",
+        source_kind="video",
+        source_path=str(tmp_path / "gone.mp4"),
+        target_languages=["es"],
+        options={},
+        artifacts={},
+        warnings=[],
+    )
     db.add(project)
     db.commit()
     job_id = jobs.submit(db, project.id, "analyze", pipeline.analyze_steps(project)).id
@@ -172,13 +178,19 @@ def test_missing_source_fails_with_locate_action(client, tmp_path):
 def test_upload_refuses_unsupported_files_before_saving(client, tmp_path):
     import json
 
-    res = client.post("/dub/projects", data={"payload": json.dumps({"target_languages": ["es"], "consent": True})},
-                      files={"file": ("notes.exe", b"MZ" * 100, "application/octet-stream")})
+    res = client.post(
+        "/dub/projects",
+        data={"payload": json.dumps({"target_languages": ["es"], "consent": True})},
+        files={"file": ("notes.exe", b"MZ" * 100, "application/octet-stream")},
+    )
     assert res.status_code == 400
     assert res.json()["detail"]["code"] == "unsupported"
     assert not list(tmp_path.glob("tmp*"))
-    big = client.post("/dub/projects", headers={"content-length": str(20 * 1024**3), "content-type": "multipart/form-data; boundary=x"},
-                      content=b"")
+    big = client.post(
+        "/dub/projects",
+        headers={"content-length": str(20 * 1024**3), "content-type": "multipart/form-data; boundary=x"},
+        content=b"",
+    )
     assert big.status_code == 413
 
 
@@ -245,23 +257,29 @@ def test_line_edits(client, tmp_path):
     from backend.services.dub import projects
 
     db = db_session.SessionLocal()
-    project = DubProject(name="x", source_kind="audio", target_languages=["es"], options={}, artifacts={},
-                         warnings=[])
+    project = DubProject(name="x", source_kind="audio", target_languages=["es"], options={}, artifacts={}, warnings=[])
     db.add(project)
     db.commit()
-    lines = projects.replace_lines(db, project, [
-        {"start": 0.0, "end": 1.5, "text": "Hello there."},
-        {"start": 2.0, "end": 3.0, "text": "Fine."},
-    ])
+    lines = projects.replace_lines(
+        db,
+        project,
+        [
+            {"start": 0.0, "end": 1.5, "text": "Hello there."},
+            {"start": 2.0, "end": 3.0, "text": "Fine."},
+        ],
+    )
     db.commit()
     ids = [line.id for line in lines]
     pid = project.id
     db.close()
 
-    res = client.patch(f"/dub/projects/{pid}/lines", json={
-        "language": "es",
-        "edits": [{"id": ids[0], "translation": "Hola.", "locked": True}],
-    })
+    res = client.patch(
+        f"/dub/projects/{pid}/lines",
+        json={
+            "language": "es",
+            "edits": [{"id": ids[0], "translation": "Hola.", "locked": True}],
+        },
+    )
     assert res.status_code == 200, res.text
     row = res.json()["lines"][0]
     assert row["locked"]

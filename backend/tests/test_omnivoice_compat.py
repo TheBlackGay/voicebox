@@ -15,8 +15,8 @@ globally; run serially, not under ``pytest-xdist`` with per-worker isolation.
 """
 
 import sys
-import time
 import threading
+import time
 
 import pytest
 import torch
@@ -25,7 +25,6 @@ from transformers.tokenization_utils_base import PreTrainedTokenizerBase
 
 import backend.utils.transformers5_compat as compat
 from backend.vendor import _compat
-
 
 # ── conv1d_output_length ──────────────────────────────────────────────
 # Absent from 4.57.6's audio_utils; the vendored codec computes encoder
@@ -157,9 +156,7 @@ def restore_special_tokens_hook():
     would run against it.
     """
     sentinel = object()
-    saved = PreTrainedTokenizerBase.__dict__.get(
-        "_set_model_specific_special_tokens", sentinel
-    )
+    saved = PreTrainedTokenizerBase.__dict__.get("_set_model_specific_special_tokens", sentinel)
     yield
     if saved is sentinel:
         # Nothing was shadowed -- drop ours so the inherited one is found
@@ -182,9 +179,7 @@ def test_patch_coerces_list_to_mapping(restore_special_tokens_hook):
     PreTrainedTokenizerBase._set_model_specific_special_tokens = fake
     assert compat.patch_extra_special_tokens() is True
 
-    PreTrainedTokenizerBase._set_model_specific_special_tokens(
-        object(), ["<|lang_start|>", "<|text_end|>"]
-    )
+    PreTrainedTokenizerBase._set_model_specific_special_tokens(object(), ["<|lang_start|>", "<|text_end|>"])
     assert seen == {
         "lang_start_token": "<|lang_start|>",
         "text_end_token": "<|text_end|>",
@@ -200,9 +195,7 @@ def test_patch_leaves_mapping_form_alone(restore_special_tokens_hook):
     PreTrainedTokenizerBase._set_model_specific_special_tokens = fake
     compat.patch_extra_special_tokens()
 
-    PreTrainedTokenizerBase._set_model_specific_special_tokens(
-        object(), {"boundary_token": "<|b|>"}
-    )
+    PreTrainedTokenizerBase._set_model_specific_special_tokens(object(), {"boundary_token": "<|b|>"})
     assert seen == {"boundary_token": "<|b|>"}
 
 
@@ -288,9 +281,7 @@ def test_declared_languages_are_resolvable_by_omnivoice():
 
     known = set(LANG_NAME_TO_ID.values())
     unresolved = [
-        code
-        for code in get_model_config("omnivoice").languages
-        if LANGUAGE_CODE_OVERRIDES.get(code, code) not in known
+        code for code in get_model_config("omnivoice").languages if LANGUAGE_CODE_OVERRIDES.get(code, code) not in known
     ]
     assert unresolved == []
 

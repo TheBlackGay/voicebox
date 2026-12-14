@@ -1155,6 +1155,22 @@
       "showLabels": {
         "title": "Afficher les libellés",
         "description": "Élargit la barre latérale pour afficher le nom de chaque page."
+      },
+      "huggingface": {
+        "title": "HuggingFace",
+        "description": "Accélérez les téléchargements de modèles depuis HuggingFace avec un point de terminaison miroir et un jeton d'accès. Enregistré dans votre fichier de configuration.",
+        "endpoint": {
+          "title": "Point de terminaison",
+          "description": "URL du Hub utilisée pour les téléchargements, ex. https://hf-mirror.com. Laissez vide pour https://huggingface.co."
+        },
+        "token": {
+          "title": "Jeton d'accès",
+          "description": "Jeton HuggingFace optionnel pour les modèles restreints et des limites plus élevées."
+        },
+        "updatedTitle": "Paramètres HuggingFace enregistrés",
+        "updatedDescription": "Les nouveaux téléchargements utiliseront {{endpoint}}.",
+        "failedTitle": "Échec de l'enregistrement",
+        "failedDescription": "Le serveur n'a pas accepté les paramètres HuggingFace."
       }
     },
     "generation": {
@@ -1512,6 +1528,55 @@
   "models": {
     "title": "Modèles",
     "subtitle": "Téléchargez et gérez les modèles IA pour la génération vocale et la transcription",
+    "external": {
+      "title": "Modèles externes",
+      "addButton": "Ajouter un modèle externe",
+      "empty": "Aucun modèle externe pour l'instant. Ajoutez un endpoint compatible OpenAI ; il apparaîtra comme une entrée de modèle normale.",
+      "addTitle": "Ajouter un modèle externe",
+      "editTitle": "Modifier le modèle externe",
+      "dialogDescription": "Connectez un endpoint compatible OpenAI ; il apparaîtra comme une entrée de modèle normale.",
+      "selectorLabel": "Externe · {{name}}",
+      "fallback": "Modèle externe",
+      "defaultBadge": "Par défaut",
+      "test": "Tester",
+      "setDefault": "Définir par défaut",
+      "capability": {
+        "tts": "Génération vocale",
+        "stt": "Transcription vocale",
+        "llm": "Modèle de langage"
+      },
+      "field": {
+        "capability": "Capacité",
+        "label": "Nom",
+        "baseUrl": "URL de base",
+        "model": "Modèle",
+        "apiKey": "Clé API",
+        "voice": "Voix",
+        "isDefault": "Par défaut pour cette capacité"
+      },
+      "placeholder": {
+        "label": "p. ex. OpenAI TTS",
+        "apiKey": "sk-…",
+        "apiKeyConfigured": "Configurée · laissez vide pour conserver",
+        "voice": "p. ex. alloy"
+      },
+      "validation": {
+        "baseUrl": "L'URL de base est requise",
+        "model": "Le modèle est requis"
+      },
+      "deleteDialog": {
+        "title": "Supprimer le modèle externe",
+        "description": "Supprimer {{name}} ? Seule l'entrée est supprimée ; l'endpoint reste inchangé."
+      },
+      "toast": {
+        "created": "Modèle externe ajouté",
+        "updated": "Modèle externe mis à jour",
+        "deleted": "Modèle externe supprimé",
+        "defaultSet": "Défini par défaut",
+        "saveFailed": "Échec de l'enregistrement",
+        "deleteFailed": "Échec de la suppression"
+      }
+    },
     "defaultName": "Modèle",
     "unknownSize": "Taille inconnue",
     "sections": {
@@ -1576,12 +1641,6 @@
     "migrate": {
       "title": "Déplacement des modèles",
       "offline": "Le serveur est hors ligne pendant le déplacement des modèles."
-    },
-    "downloadHelp": {
-      "title": "Accélération des téléchargements (HuggingFace)",
-      "body": "Les modèles sont téléchargés depuis HuggingFace en priorité. Si le Hub est lent ou inaccessible, créez ~/.voicebox/config.json avec les réglages ci-dessous, puis redémarrez l'application.",
-      "cli": "Ou téléchargez manuellement dans un terminal (après avoir exporté les mêmes variables) :",
-      "fallback": "Lorsque HuggingFace est inaccessible, les téléchargements basculent automatiquement sur ModelScope (modelscope.cn)."
     },
     "toast": {
       "downloadFailed": "Échec du téléchargement",

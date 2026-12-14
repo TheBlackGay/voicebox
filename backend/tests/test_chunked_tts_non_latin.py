@@ -174,10 +174,7 @@ def test_arabic_question_mark_is_a_sentence_boundary():
 
 
 def test_arabic_full_stop_inside_bracket_tag_is_not_a_boundary():
-    first_sentence = (
-        f"{BRACKETED_ARABIC_FULL_STOP}{ARABIC_ALEF * ARABIC_PREFIX_LENGTH}"
-        f"{ARABIC_FULL_STOP}"
-    )
+    first_sentence = f"{BRACKETED_ARABIC_FULL_STOP}{ARABIC_ALEF * ARABIC_PREFIX_LENGTH}{ARABIC_FULL_STOP}"
     text = f"{first_sentence}{ARABIC_BEH * DEFAULT_MAX_CHUNK_CHARS}"
 
     chunks = chunked_tts.split_text_into_chunks(
@@ -271,10 +268,7 @@ async def test_generate_chunked_retries_use_configured_measure():
 
     assert len(backend.calls) > 1
     assert _utf8_byte_length(backend.calls[0]) > chunked_tts.MIN_RUNAWAY_RETRY_CHARS
-    assert all(
-        _utf8_byte_length(chunk) <= chunked_tts.MIN_RUNAWAY_RETRY_CHARS
-        for chunk in backend.calls[1:]
-    )
+    assert all(_utf8_byte_length(chunk) <= chunked_tts.MIN_RUNAWAY_RETRY_CHARS for chunk in backend.calls[1:])
 
 
 @pytest.mark.asyncio

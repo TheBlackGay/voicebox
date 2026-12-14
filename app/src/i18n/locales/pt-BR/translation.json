@@ -1180,6 +1180,22 @@
       "showLabels": {
         "title": "Mostrar rótulos",
         "description": "Alarga a barra lateral para mostrar o nome de cada página."
+      },
+      "huggingface": {
+        "title": "HuggingFace",
+        "description": "Acelere o download de modelos do HuggingFace com um endpoint espelho e um token de acesso. Salvo no seu arquivo de configuração.",
+        "endpoint": {
+          "title": "Endpoint",
+          "description": "URL do Hub usada nos downloads, ex. https://hf-mirror.com. Deixe vazio para usar https://huggingface.co."
+        },
+        "token": {
+          "title": "Token de acesso",
+          "description": "Token opcional do HuggingFace para modelos restritos e limites mais altos."
+        },
+        "updatedTitle": "Configurações do HuggingFace salvas",
+        "updatedDescription": "Os novos downloads usarão {{endpoint}}.",
+        "failedTitle": "Falha ao salvar",
+        "failedDescription": "O servidor não aceitou as configurações do HuggingFace."
       }
     },
     "generation": {
@@ -1585,6 +1601,55 @@
   "models": {
     "title": "Modelos",
     "subtitle": "Baixe e gerencie modelos de IA para geração de voz e transcrição",
+    "external": {
+      "title": "Modelos externos",
+      "addButton": "Adicionar modelo externo",
+      "empty": "Nenhum modelo externo ainda. Adicione um endpoint compatível com OpenAI e ele aparecerá como uma entrada de modelo normal.",
+      "addTitle": "Adicionar modelo externo",
+      "editTitle": "Editar modelo externo",
+      "dialogDescription": "Conecte um endpoint compatível com OpenAI; ele aparecerá como uma entrada de modelo normal.",
+      "selectorLabel": "Externo · {{name}}",
+      "fallback": "Modelo externo",
+      "defaultBadge": "Padrão",
+      "test": "Testar",
+      "setDefault": "Definir como padrão",
+      "capability": {
+        "tts": "Geração de voz",
+        "stt": "Transcrição de voz",
+        "llm": "Modelo de linguagem"
+      },
+      "field": {
+        "capability": "Capacidade",
+        "label": "Nome",
+        "baseUrl": "URL base",
+        "model": "Modelo",
+        "apiKey": "Chave de API",
+        "voice": "Voz",
+        "isDefault": "Padrão para esta capacidade"
+      },
+      "placeholder": {
+        "label": "ex.: OpenAI TTS",
+        "apiKey": "sk-…",
+        "apiKeyConfigured": "Configurada · deixe em branco para manter",
+        "voice": "ex.: alloy"
+      },
+      "validation": {
+        "baseUrl": "A URL base é obrigatória",
+        "model": "O modelo é obrigatório"
+      },
+      "deleteDialog": {
+        "title": "Excluir modelo externo",
+        "description": "Excluir {{name}}? Apenas a entrada é removida — o endpoint permanece."
+      },
+      "toast": {
+        "created": "Modelo externo adicionado",
+        "updated": "Modelo externo atualizado",
+        "deleted": "Modelo externo excluído",
+        "defaultSet": "Definido como padrão",
+        "saveFailed": "Falha ao salvar",
+        "deleteFailed": "Falha ao excluir"
+      }
+    },
     "defaultName": "Modelo",
     "unknownSize": "Tamanho desconhecido",
     "sections": {
@@ -1654,12 +1719,6 @@
     "migrate": {
       "title": "Movendo modelos",
       "offline": "O servidor está offline enquanto os modelos são movidos."
-    },
-    "downloadHelp": {
-      "title": "Aceleração de download (HuggingFace)",
-      "body": "Os modelos são baixados primeiro do HuggingFace. Se o Hub estiver lento ou inacessível, crie ~/.voicebox/config.json com as configurações abaixo e reinicie o aplicativo.",
-      "cli": "Ou baixe manualmente em um terminal (exportando as mesmas variáveis):",
-      "fallback": "Quando o HuggingFace estiver inacessível, os downloads alternam automaticamente para o ModelScope (modelscope.cn)."
     },
     "toast": {
       "downloadFailed": "Falha no download",

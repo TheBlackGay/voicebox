@@ -102,23 +102,23 @@ import torch
 from fastapi import FastAPI
 
 from . import __version__, config, database
-from .services import tts, transcribe, llm
 from .database import get_db
+from .routes import register_routers
+from .services import llm, transcribe, tts
+from .services.task_queue import create_background_task, init_queue
+
+# Re-exported for backwards compatibility with callers importing it from here.
+from .utils.http import safe_content_disposition as safe_content_disposition
 from .utils.platform_detect import get_backend_type
 from .utils.progress import get_progress_manager
 from .utils.request_guard import configure_request_security
 from .utils.upload import BodyLimitMiddleware
 
-# Re-exported for backwards compatibility with callers importing it from here.
-from .utils.http import safe_content_disposition as safe_content_disposition
-from .services.task_queue import create_background_task, init_queue
-from .routes import register_routers
-
 
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
-    from .mcp_server.server import build_mcp_server, compose_lifespan
     from .mcp_server.context import ClientIdMiddleware
+    from .mcp_server.server import build_mcp_server, compose_lifespan
 
     # Build the MCP app up-front so we can wire its lifespan into FastAPI's —
     # FastMCP's Streamable HTTP transport only works if its session manager
@@ -176,8 +176,8 @@ def _mount_frontend(application: FastAPI, frontend_dir: Path | None = None) -> N
         return
 
     from fastapi import HTTPException, Request
-    from fastapi.staticfiles import StaticFiles
     from fastapi.responses import FileResponse
+    from fastapi.staticfiles import StaticFiles
 
     # Mount hashed assets (JS, CSS, images) that Vite places under /assets
     assets_dir = frontend_dir / "assets"
@@ -221,9 +221,9 @@ def _get_gpu_status() -> str:
         if not compatible:
             label += " [UNSUPPORTED - see logs]"
         return label
-    elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
         return "MPS (Apple Silicon)"
-    elif backend_type == "mlx":
+    if backend_type == "mlx":
         return "Metal (Apple Silicon via MLX)"
 
     # Intel XPU (Arc / Data Center)
@@ -281,7 +281,7 @@ async def _run_startup(application: FastAPI) -> None:
         if result.rowcount > 0:
             logger.info("Marked %d stale generation(s) as failed", result.rowcount)
 
-        from .database import VoiceProfile as DBVoiceProfile, Generation as DBGeneration
+        from .database import Generation as DBGeneration, VoiceProfile as DBVoiceProfile
 
         profile_count = db.query(DBVoiceProfile).count()
         generation_count = db.query(DBGeneration).count()
@@ -300,8 +300,11 @@ async def _run_startup(application: FastAPI) -> None:
     # settings-write to flip the module state first.
     db = next(get_db())
     try:
+        from .services.external_models import migrate_custom_llm_columns, refresh_cache
         from .services.settings import bootstrap_llm_backend_config
 
+        migrate_custom_llm_columns(db)
+        refresh_cache(db)
         bootstrap_llm_backend_config(db)
     except Exception as e:
         logger.warning("Could not bootstrap custom LLM config: %s", e)
@@ -322,8 +325,7 @@ async def _run_startup(application: FastAPI) -> None:
     if not _compatible:
         logger.warning("GPU COMPATIBILITY: %s", _cuda_warning)
 
-    from .services import accelerator
-    from .services import settings as settings_service
+    from .services import accelerator, settings as settings_service
 
     db = next(get_db())
     try:

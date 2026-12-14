@@ -51,7 +51,7 @@ def test_kokoro_trim_tts_output_removes_trailing_dead_space():
 @pytest.mark.asyncio
 async def test_kokoro_backend_generate_applies_trimming(monkeypatch):
     """Verify KokoroTTSBackend.generate applies trimming on synthesized output."""
-    from backend.backends.kokoro_backend import KokoroTTSBackend, KOKORO_SAMPLE_RATE
+    from backend.backends.kokoro_backend import KOKORO_SAMPLE_RATE, KokoroTTSBackend
 
     backend = KokoroTTSBackend()
 

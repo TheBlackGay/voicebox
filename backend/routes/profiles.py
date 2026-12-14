@@ -12,10 +12,10 @@ from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
 from .. import config, models
-from ..utils.http import safe_content_disposition
 from ..database import VoiceProfile as DBVoiceProfile, get_db
 from ..services import channels, export_import, personality, profiles, settings as settings_service
 from ..services.profiles import _profile_to_response
+from ..utils.http import safe_content_disposition
 
 logger = logging.getLogger(__name__)
 
@@ -208,7 +208,7 @@ async def add_profile_sample(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to process audio file: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to process audio file: {e!s}")
     finally:
         Path(tmp_path).unlink(missing_ok=True)
 
@@ -248,7 +248,7 @@ async def update_profile_sample(
 
 
 AVATAR_MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
-AVATAR_UPLOAD_CHUNK_SIZE = 1024 * 1024   # 1 MB
+AVATAR_UPLOAD_CHUNK_SIZE = 1024 * 1024  # 1 MB
 
 
 @router.post("/profiles/{profile_id}/avatar", response_model=models.VoiceProfileResponse)
@@ -430,11 +430,7 @@ async def compose_in_character(
         # refinement model size must come from capture_settings.llm_model,
         # not the LLM backend singleton's last-loaded size.
         refinement_model_size = settings_service.get_capture_settings(db).llm_model
-        result = await personality.compose_as_profile(
-            profile.personality, model_size=refinement_model_size
-        )
+        result = await personality.compose_as_profile(profile.personality, model_size=refinement_model_size)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    return models.PersonalityTextResponse(
-        text=result.text, model_size=result.model_size
-    )
+    return models.PersonalityTextResponse(text=result.text, model_size=result.model_size)

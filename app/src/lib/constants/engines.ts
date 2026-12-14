@@ -21,6 +21,9 @@ export const INSTRUCT_ENGINES: ReadonlySet<string> = new Set([
 /** Whether the given engine should show and forward the instruct field. */
 /** The backend model_name (as in /models/status) for an engine and size. */
 export function ttsModelName(engine: string | undefined, modelSize: string | undefined): string {
+  // An external row is its own model_name (``external:tts:<id>``); the
+  // readiness query and the generate request take it verbatim.
+  if (engine?.startsWith('external:')) return engine;
   switch (engine) {
     case 'luxtts':
       return 'luxtts';

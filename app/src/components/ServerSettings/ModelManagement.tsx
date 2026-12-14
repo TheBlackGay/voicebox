@@ -1,7 +1,9 @@
+import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import type { TFunction } from 'i18next';
 import {
+  Activity,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -13,14 +15,19 @@ import {
   HardDrive,
   Heart,
   Loader2,
+  Pencil,
+  Plus,
   RotateCcw,
   Scale,
+  Star,
   Trash2,
   Unplug,
   X,
 } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
+import { useForm } from 'react-hook-form';
 import { Trans, useTranslation } from 'react-i18next';
+import * as z from 'zod';
 import { ModelLicenceBadge } from '@/components/ModelLicenceBadge';
 import {
   AlertDialog,
@@ -41,11 +48,37 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Toggle } from '@/components/ui/toggle';
 import { useToast } from '@/components/ui/use-toast';
 import { apiClient } from '@/lib/api/client';
-import type { ActiveDownloadTask, HuggingFaceModelInfo, ModelStatus } from '@/lib/api/types';
+import type {
+  ActiveDownloadTask,
+  ExternalModel,
+  ExternalModelCapability,
+  ExternalModelTestResult,
+  ExternalModelUpdate,
+  HuggingFaceModelInfo,
+  ModelStatus,
+} from '@/lib/api/types';
 import { useEngineCapabilities } from '@/lib/hooks/useEngineCapabilities';
+import { externalModelDisplayName, useExternalModels } from '@/lib/hooks/useExternalModels';
 import { useModelDownloadToast } from '@/lib/hooks/useModelDownloadToast';
 import { READINESS_QUERY_KEY } from '@/lib/hooks/useReadiness';
 import { type EngineCapabilityFilter, engineHas } from '@/lib/utils/engineCapabilities';
@@ -152,6 +185,475 @@ function modelDescription(modelName: string, t: TFunction): string | undefined {
   return key ? t(key) : MODEL_DESCRIPTIONS[modelName];
 }
 
+/**
+ * The "External models" block on the Models page: remote OpenAI-compatible
+ * rows (TTS / STT / LLM) as cards, shown above the local model list. The
+ * page's capability filter comes from TTS engine capabilities (instruct /
+ * tags / cloning / presets / design), so an active filter means the page is
+ * about voice generation — show external TTS rows only. The unfiltered
+ * "show all" view shows every capability.
+ */
+function ExternalModelsSection({ capability }: { capability?: EngineCapabilityFilter }) {
+  const { t } = useTranslation();
+  const { toast } = useToast();
+  const { models, isLoading, create, update, remove, test } = useExternalModels();
+
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingRow, setEditingRow] = useState<ExternalModel | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ExternalModel | null>(null);
+  const [testResults, setTestResults] = useState<Record<number, ExternalModelTestResult>>({});
+
+  const schema = useMemo(
+    () =>
+      z.object({
+        capability: z.enum(['tts', 'stt', 'llm']),
+        label: z.string(),
+        base_url: z.string().min(1, t('models.external.validation.baseUrl')),
+        model: z.string().min(1, t('models.external.validation.model')),
+        api_key: z.string(),
+        voice: z.string(),
+        is_default: z.boolean(),
+      }),
+    [t],
+  );
+
+  const form = useForm<z.infer<typeof schema>>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      capability: 'tts',
+      label: '',
+      base_url: '',
+      model: '',
+      api_key: '',
+      voice: '',
+      is_default: false,
+    },
+  });
+
+  const visibleCapability: ExternalModelCapability | undefined = capability ? 'tts' : undefined;
+  const visibleRows = (models ?? []).filter(
+    (row) => !visibleCapability || row.capability === visibleCapability,
+  );
+  const isTtsFieldVisible = form.watch('capability') === 'tts';
+  const isSaving = create.isPending || update.isPending;
+
+  function openAdd() {
+    setEditingRow(null);
+    form.reset({
+      capability: 'tts',
+      label: '',
+      base_url: '',
+      model: '',
+      api_key: '',
+      voice: '',
+      is_default: false,
+    });
+    setDialogOpen(true);
+  }
+
+  function openEdit(row: ExternalModel) {
+    setEditingRow(row);
+    form.reset({
+      capability: row.capability,
+      label: row.label ?? '',
+      base_url: row.base_url,
+      model: row.model,
+      api_key: '',
+      voice: row.voice ?? '',
+      is_default: row.is_default,
+    });
+    setDialogOpen(true);
+  }
+
+  function onSubmit(values: z.infer<typeof schema>) {
+    const label = values.label.trim();
+    const payload: ExternalModelUpdate = {
+      capability: values.capability,
+      label: label || null,
+      base_url: values.base_url.trim(),
+      model: values.model.trim(),
+      voice: values.capability === 'tts' ? values.voice.trim() || null : null,
+      is_default: values.is_default,
+    };
+    // An empty key input keeps the configured key (the backend masks it and
+    // only echoes ``api_key_configured``); a typed value replaces it.
+    const apiKey = values.api_key.trim();
+    if (apiKey) payload.api_key = apiKey;
+
+    const onError = (error: Error) =>
+      toast({
+        title: t('models.external.toast.saveFailed'),
+        description: error.message,
+        variant: 'destructive',
+      });
+
+    if (editingRow) {
+      update.mutate(
+        { id: editingRow.id, data: payload },
+        {
+          onSuccess: () => {
+            setDialogOpen(false);
+            toast({ title: t('models.external.toast.updated') });
+          },
+          onError,
+        },
+      );
+    } else {
+      create.mutate(payload, {
+        onSuccess: () => {
+          setDialogOpen(false);
+          toast({ title: t('models.external.toast.created') });
+        },
+        onError,
+      });
+    }
+  }
+
+  function handleTest(id: number) {
+    test.mutate(id, {
+      onSuccess: (result) => setTestResults((prev) => ({ ...prev, [id]: result })),
+      onError: (error: Error) =>
+        setTestResults((prev) => ({ ...prev, [id]: { ok: false, detail: error.message } })),
+    });
+  }
+
+  function handleSetDefault(row: ExternalModel) {
+    update.mutate(
+      { id: row.id, data: { is_default: true } },
+      {
+        onSuccess: () => toast({ title: t('models.external.toast.defaultSet') }),
+        onError: (error: Error) =>
+          toast({
+            title: t('models.external.toast.saveFailed'),
+            description: error.message,
+            variant: 'destructive',
+          }),
+      },
+    );
+  }
+
+  function handleDelete(row: ExternalModel) {
+    remove.mutate(row.id, {
+      onSuccess: () => {
+        setDeleteTarget(null);
+        toast({ title: t('models.external.toast.deleted') });
+      },
+      onError: (error: Error) =>
+        toast({
+          title: t('models.external.toast.deleteFailed'),
+          description: error.message,
+          variant: 'destructive',
+        }),
+    });
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-3 px-1">
+        <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+          {t('models.external.title')}
+        </h2>
+        <Button variant="outline" size="sm" className="h-7 text-xs" onClick={openAdd}>
+          <Plus className="h-3 w-3 mr-1" />
+          {t('models.external.addButton')}
+        </Button>
+      </div>
+
+      {isLoading ? (
+        <div className="border rounded-lg px-3 py-4 flex items-center justify-center">
+          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+        </div>
+      ) : visibleRows.length === 0 ? (
+        <p className="px-1 text-xs text-muted-foreground">{t('models.external.empty')}</p>
+      ) : (
+        <div className="border rounded-lg divide-y overflow-hidden">
+          {visibleRows.map((row) => {
+            const result = testResults[row.id];
+            const isTestingRow = test.isPending && test.variables === row.id;
+            return (
+              <div key={row.id} className="flex items-center gap-3 px-3 py-2.5">
+                <Badge variant="outline" className="shrink-0 text-[10px] h-5 rounded-full px-1.5">
+                  {t(`models.external.capability.${row.capability}`)}
+                </Badge>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-sm font-medium truncate">
+                      {externalModelDisplayName(row)}
+                    </span>
+                    {row.is_default && (
+                      <Badge className="text-[10px] h-5 bg-accent/15 text-accent border-accent/30 hover:bg-accent/15">
+                        {t('models.external.defaultBadge')}
+                      </Badge>
+                    )}
+                  </div>
+                  <div
+                    className="text-xs font-mono text-muted-foreground/80 truncate"
+                    title={`${row.base_url} · ${row.model}`}
+                  >
+                    {row.base_url} · {row.model}
+                  </div>
+                  {result && (
+                    <div
+                      className={
+                        result.ok
+                          ? 'text-xs text-emerald-600 dark:text-emerald-400'
+                          : 'text-xs text-destructive'
+                      }
+                    >
+                      {result.detail}
+                    </div>
+                  )}
+                </div>
+                <div className="shrink-0 flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                    onClick={() => handleTest(row.id)}
+                    disabled={isTestingRow}
+                  >
+                    {isTestingRow ? (
+                      <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                    ) : (
+                      <Activity className="h-3 w-3 mr-1" />
+                    )}
+                    {t('models.external.test')}
+                  </Button>
+                  {!row.is_default && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                      onClick={() => handleSetDefault(row)}
+                      disabled={update.isPending}
+                    >
+                      <Star className="h-3 w-3 mr-1" />
+                      {t('models.external.setDefault')}
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-muted-foreground hover:text-foreground"
+                    onClick={() => openEdit(row)}
+                    title={t('common.edit')}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-muted-foreground hover:text-foreground"
+                    onClick={() => setDeleteTarget(row)}
+                    title={t('common.delete')}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Add / edit dialog */}
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {editingRow ? t('models.external.editTitle') : t('models.external.addTitle')}
+            </DialogTitle>
+            <DialogDescription>{t('models.external.dialogDescription')}</DialogDescription>
+          </DialogHeader>
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 pt-2">
+              <FormField
+                control={form.control}
+                name="capability"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('models.external.field.capability')}</FormLabel>
+                    <Select
+                      value={field.value}
+                      onValueChange={(value) => {
+                        field.onChange(value);
+                        if (value !== 'tts') form.setValue('voice', '');
+                      }}
+                    >
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="tts">{t('models.external.capability.tts')}</SelectItem>
+                        <SelectItem value="stt">{t('models.external.capability.stt')}</SelectItem>
+                        <SelectItem value="llm">{t('models.external.capability.llm')}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="label"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('models.external.field.label')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder={t('models.external.placeholder.label')}
+                        autoComplete="off"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="base_url"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('models.external.field.baseUrl')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="https://api.openai.com/v1"
+                        autoComplete="off"
+                        spellCheck={false}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="model"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('models.external.field.model')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="openai/gpt-4o-mini-tts"
+                        autoComplete="off"
+                        spellCheck={false}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="api_key"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('models.external.field.apiKey')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        type="password"
+                        autoComplete="off"
+                        placeholder={
+                          editingRow?.api_key_configured
+                            ? t('models.external.placeholder.apiKeyConfigured')
+                            : t('models.external.placeholder.apiKey')
+                        }
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              {isTtsFieldVisible && (
+                <FormField
+                  control={form.control}
+                  name="voice"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t('models.external.field.voice')}</FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder={t('models.external.placeholder.voice')}
+                          autoComplete="off"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+              <FormField
+                control={form.control}
+                name="is_default"
+                render={({ field }) => (
+                  <FormItem className="flex items-center justify-between gap-3 rounded-md border px-3 py-2">
+                    <FormLabel className="cursor-pointer">
+                      {t('models.external.field.isDefault')}
+                    </FormLabel>
+                    <Toggle checked={field.value} onCheckedChange={field.onChange} />
+                  </FormItem>
+                )}
+              />
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setDialogOpen(false)}
+                >
+                  {t('common.cancel')}
+                </Button>
+                <Button type="submit" size="sm" disabled={isSaving}>
+                  {isSaving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                  {t('common.save')}
+                </Button>
+              </div>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete confirmation */}
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('models.external.deleteDialog.title')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('models.external.deleteDialog.description', {
+                name: deleteTarget ? externalModelDisplayName(deleteTarget) : '',
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deleteTarget && handleDelete(deleteTarget)}
+              disabled={remove.isPending}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {remove.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  {t('common.loading')}
+                </>
+              ) : (
+                t('common.delete')
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
 export function ModelManagement({ capability }: { capability?: EngineCapabilityFilter } = {}) {
   const { t } = useTranslation();
   const engineCaps = useEngineCapabilities();
@@ -172,7 +674,6 @@ export function ModelManagement({ capability }: { capability?: EngineCapabilityF
   const [downloadingModel, setDownloadingModel] = useState<string | null>(null);
   const [downloadingDisplayName, setDownloadingDisplayName] = useState<string | null>(null);
   const [consoleOpen, setConsoleOpen] = useState(false);
-  const [downloadHelpOpen, setDownloadHelpOpen] = useState(false);
   const [dismissedErrors, setDismissedErrors] = useState<Set<string>>(new Set());
   const [localErrors, setLocalErrors] = useState<Map<string, string>>(new Map());
 
@@ -192,12 +693,6 @@ export function ModelManagement({ capability }: { capability?: EngineCapabilityF
   const { data: cacheDir } = useQuery({
     queryKey: ['modelsCacheDir'],
     queryFn: () => apiClient.getModelsCacheDir(),
-    staleTime: 1000 * 60 * 5,
-  });
-
-  const { data: configFile } = useQuery({
-    queryKey: ['configFile'],
-    queryFn: () => apiClient.getConfigFile(),
     staleTime: 1000 * 60 * 5,
   });
 
@@ -582,48 +1077,6 @@ export function ModelManagement({ capability }: { capability?: EngineCapabilityF
         </div>
       )}
 
-      {/* Download acceleration help */}
-      <div className="border rounded-lg overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setDownloadHelpOpen((v) => !v)}
-          className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-muted/50 transition-colors"
-        >
-          <span className="flex items-center gap-2">
-            <Download className="h-3.5 w-3.5" />
-            {t('models.downloadHelp.title')}
-          </span>
-          {downloadHelpOpen ? (
-            <ChevronUp className="h-3.5 w-3.5" />
-          ) : (
-            <ChevronDown className="h-3.5 w-3.5" />
-          )}
-        </button>
-        {downloadHelpOpen && (
-          <div className="px-3 pb-3 space-y-2 text-xs text-muted-foreground">
-            <p>{t('models.downloadHelp.body')}</p>
-            <p className="font-mono text-[11px] text-muted-foreground/80 break-all">
-              {configFile?.path}
-            </p>
-            <pre className="rounded-md bg-muted/50 p-2 font-mono text-[11px] leading-relaxed overflow-x-auto">
-              {`{
-  "env": {
-    "HF_TOKEN": "hf_xxxxxxxxxxxxxxxx",
-    "HF_ENDPOINT": "https://hf-mirror.com"
-  }
-}`}
-            </pre>
-            <p>{t('models.downloadHelp.cli')}</p>
-            <pre className="rounded-md bg-muted/50 p-2 font-mono text-[11px] leading-relaxed overflow-x-auto">
-              {`export HF_TOKEN="hf_xxxxxxxxxxxxxxxx"
-export HF_ENDPOINT=https://hf-mirror.com
-hf download FunAudioLLM/Fun-CosyVoice3-0.5B-2512`}
-            </pre>
-            <p className="text-[11px] opacity-80">{t('models.downloadHelp.fallback')}</p>
-          </div>
-        )}
-      </div>
-
       {/* Model list */}
       {isLoading ? (
         <div className="flex items-center justify-center py-16">
@@ -641,6 +1094,7 @@ hf download FunAudioLLM/Fun-CosyVoice3-0.5B-2512`}
               </Button>
             </div>
           )}
+          <ExternalModelsSection capability={capability} />
           {sections.map((section) => (
             <div key={section.label}>
               <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1 px-1">

@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import * as z from 'zod';
 import { useToast } from '@/components/ui/use-toast';
-import type { EffectConfig } from '@/lib/api/types';
+import type { EffectConfig, GenerationRequest } from '@/lib/api/types';
 import { engineSupportsInstruct } from '@/lib/constants/engines';
 import { GENERATION_LANGUAGE_CODES, type LanguageCode } from '@/lib/constants/languages';
 import { useGeneration } from '@/lib/hooks/useGeneration';
@@ -19,18 +19,24 @@ const generationSchema = z.object({
   modelSize: z.enum(['1.7B', '0.6B', '1B', '3B']).optional(),
   instruct: z.string().max(500).optional(),
   engine: z
-    .enum([
-      'qwen',
-      'qwen_custom_voice',
-      'qwen_voice_design',
-      'luxtts',
-      'chatterbox',
-      'chatterbox_turbo',
-      'tada',
-      'kokoro',
-      'omnivoice',
-      'zonos3',
-      'cosyvoice3',
+    .union([
+      z.enum([
+        'qwen',
+        'qwen_custom_voice',
+        'qwen_voice_design',
+        'luxtts',
+        'chatterbox',
+        'chatterbox_turbo',
+        'tada',
+        'kokoro',
+        'omnivoice',
+        'zonos3',
+        'cosyvoice3',
+      ]),
+      // An external TTS row picked in EngineModelSelector: `external:tts:<id>`.
+      z
+        .string()
+        .regex(/^external:tts:\d+$/),
     ])
     .optional(),
   personality: z.boolean().optional(),
@@ -97,7 +103,9 @@ export function useGenerationForm(options: UseGenerationFormOptions = {}) {
         language: data.language,
         seed: data.seed,
         model_size: hasModelSizes ? data.modelSize : undefined,
-        engine,
+        // The form engine may be the synthetic ``external:tts:<id>`` value;
+        // the backend factory resolves it to an external row.
+        engine: engine as GenerationRequest['engine'],
         instruct: supportsInstruct ? data.instruct || undefined : undefined,
         personality: data.personality || undefined,
         max_chunk_chars: maxChunkChars,

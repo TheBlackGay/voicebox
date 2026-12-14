@@ -26,7 +26,6 @@ from typing import Any
 
 import httpx
 
-
 CLIENT_ID_HEADER = "X-Voicebox-Client-Id"
 SESSION_HEADER = "mcp-session-id"
 HEALTH_TIMEOUT_S = 30.0
@@ -145,15 +144,10 @@ async def _post(
         req_headers[SESSION_HEADER] = sent_session
 
     try:
-        async with client.stream(
-            "POST", url, headers=req_headers, content=raw.encode("utf-8")
-        ) as response:
+        async with client.stream("POST", url, headers=req_headers, content=raw.encode("utf-8")) as response:
             if response.status_code >= 400:
                 body = await response.aread()
-                _err(
-                    f"server {response.status_code}: "
-                    f"{body.decode('utf-8', errors='replace')[:400]}"
-                )
+                _err(f"server {response.status_code}: {body.decode('utf-8', errors='replace')[:400]}")
                 if sent_session and _is_session_lost(response.status_code, body):
                     raise _SessionLost(f"session {sent_session} not found")
                 raise _HttpError(response.status_code)
@@ -187,10 +181,7 @@ async def _post(
                 try:
                     _write_stdout(json.loads(body))
                 except json.JSONDecodeError:
-                    _err(
-                        f"non-JSON response ({ctype}): "
-                        f"{body.decode('utf-8', errors='replace')[:200]}"
-                    )
+                    _err(f"non-JSON response ({ctype}): {body.decode('utf-8', errors='replace')[:200]}")
     except RETRYABLE_ERRORS as exc:
         raise _Unreachable(repr(exc)) from exc
 
@@ -277,11 +268,7 @@ async def _handle_request(
     if isinstance(first_failure, _Unreachable) and health_url:
         await _wait_for_backend(client, health_url, RECONNECT_TIMEOUT_S)
 
-    if (
-        method != "initialize"
-        and session.initialize is None
-        and isinstance(first_failure, _SessionLost)
-    ):
+    if method != "initialize" and session.initialize is None and isinstance(first_failure, _SessionLost):
         fail("session expired before initialize was seen")
         return
     await _reconnect_and_send(client, url, raw, headers, session, method, fail)
@@ -321,9 +308,7 @@ async def _run() -> int:
 
     async with httpx.AsyncClient(timeout=httpx.Timeout(300.0)) as client:
         if not await _wait_for_backend(client, health_url):
-            _err(
-                f"timed out waiting for Voicebox at {health_url} — is the app open?"
-            )
+            _err(f"timed out waiting for Voicebox at {health_url} — is the app open?")
             return 2
 
         try:
@@ -334,9 +319,7 @@ async def _run() -> int:
                 line = line.strip()
                 if not line:
                     continue
-                await _handle_request(
-                    client, url, line, forward_headers, session, health_url
-                )
+                await _handle_request(client, url, line, forward_headers, session, health_url)
         except (KeyboardInterrupt, SystemExit):
             return 0
         except Exception as exc:

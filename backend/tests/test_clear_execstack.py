@@ -24,9 +24,7 @@ def _elf64(stack_flags: int | None) -> bytes:
         phdrs.append((clear_execstack.PT_GNU_STACK, stack_flags))
     phoff, phentsize = 64, 56
     ident = b"\x7fELF" + bytes([2, 1, 1]) + bytes(9)
-    header = ident + struct.pack(
-        "<HHIQQQIHHHHHH", 3, 62, 1, 0, phoff, 0, 0, 64, phentsize, len(phdrs), 0, 0, 0
-    )
+    header = ident + struct.pack("<HHIQQQIHHHHHH", 3, 62, 1, 0, phoff, 0, 0, 64, phentsize, len(phdrs), 0, 0, 0)
     body = b"".join(struct.pack("<IIQQQQQQ", t, f, 0, 0, 0, 0, 0, 16) for t, f in phdrs)
     return header + body
 

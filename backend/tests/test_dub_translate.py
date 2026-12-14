@@ -8,16 +8,28 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from backend.backends.openai_compat_backend import OpenAICompatLLMBackend
+from backend.backends.external_backend import ExternalLLMBackend
 from backend.services.dub import timing, translate
+from backend.services.external_models import ExternalRow
 from backend.tests.dub_helpers import make_client, wait_job
 
 
-class FakeLLM(OpenAICompatLLMBackend):
+class FakeLLM(ExternalLLMBackend):
     """Answers from a script: each call pops a function(payload) -> reply text."""
 
     def __init__(self):
-        super().__init__(endpoint="http://llm.invalid/v1", model="fake")
+        super().__init__(
+            ExternalRow(
+                id=0,
+                capability="llm",
+                label=None,
+                base_url="http://llm.invalid/v1",
+                model="fake",
+                api_key=None,
+                voice=None,
+                is_default=True,
+            )
+        )
         self.prompts: list[dict] = []
         self.script = []
 
@@ -29,8 +41,13 @@ class FakeLLM(OpenAICompatLLMBackend):
 
 
 def echo_spanish(payload):
-    return json.dumps({"translations": [{"id": line["id"], "src": line["text"], "text": f"ES {line['text']}"}
-                                        for line in payload["lines"]]})
+    return json.dumps(
+        {
+            "translations": [
+                {"id": line["id"], "src": line["text"], "text": f"ES {line['text']}"} for line in payload["lines"]
+            ]
+        }
+    )
 
 
 @pytest.fixture
@@ -53,8 +70,16 @@ def _project(lines, targets=("es",), glossary=None):
     from backend.services.dub import projects
 
     db = db_session.SessionLocal()
-    project = DubProject(name="t", source_kind="audio", source_language="en", target_languages=list(targets),
-                         options={}, artifacts={}, warnings=[], glossary=glossary or [])
+    project = DubProject(
+        name="t",
+        source_kind="audio",
+        source_language="en",
+        target_languages=list(targets),
+        options={},
+        artifacts={},
+        warnings=[],
+        glossary=glossary or [],
+    )
     db.add(project)
     db.flush()
     db.add(DubSpeaker(project_id=project.id, label="S1", name="Anna"))
@@ -68,7 +93,9 @@ def _project(lines, targets=("es",), glossary=None):
 
 
 def _rows(n, length=2.0, gap=1.0):
-    return [{"start": i * (length + gap), "end": i * (length + gap) + length, "text": f"Line number {i}."} for i in range(n)]
+    return [
+        {"start": i * (length + gap), "end": i * (length + gap) + length, "text": f"Line number {i}."} for i in range(n)
+    ]
 
 
 def test_parse_reply_tolerates_wrappers():
@@ -98,9 +125,14 @@ def test_slots_and_budgets():
 
 
 def test_translate_batches_with_context_budgets_and_glossary(client, llm):
-    pid, _ids = _project(_rows(45), glossary=[{"source": "Voicebox", "keep": True},
-                                             {"source": "dub", "target": "doblaje", "language": "es"},
-                                             {"source": "dub", "target": "Synchro", "language": "de"}])
+    pid, _ids = _project(
+        _rows(45),
+        glossary=[
+            {"source": "Voicebox", "keep": True},
+            {"source": "dub", "target": "doblaje", "language": "es"},
+            {"source": "dub", "target": "Synchro", "language": "de"},
+        ],
+    )
     job = client.post(f"/dub/projects/{pid}/translate", json={"language": "es"}).json()
     job = wait_job(client, job["id"])
     assert job["status"] == "done", job
@@ -125,8 +157,9 @@ def test_mismatched_ids_retry_once_then_fail_per_line(client, llm):
     pid, _ids = _project(_rows(3))
 
     def drop_two(payload):
-        return json.dumps({"translations": [{"id": "L1", "src": "Line number 0", "text": "uno"},
-                                            {"id": "L99", "text": "shifted"}]})
+        return json.dumps(
+            {"translations": [{"id": "L1", "src": "Line number 0", "text": "uno"}, {"id": "L99", "text": "shifted"}]}
+        )
 
     def only_l2(payload):
         assert [line["id"] for line in payload["lines"]] == ["L2"]
@@ -139,7 +172,9 @@ def test_mismatched_ids_retry_once_then_fail_per_line(client, llm):
     llm.script = [drop_two, only_l2, nothing_for_l3]
     job = wait_job(client, client.post(f"/dub/projects/{pid}/translate", json={"language": "es"}).json()["id"])
     assert job["result"]["translate"]["failed"] == 1
-    rows = [line["translation"] for line in client.get(f"/dub/projects/{pid}/lines", params={"lang": "es"}).json()["lines"]]
+    rows = [
+        line["translation"] for line in client.get(f"/dub/projects/{pid}/lines", params={"lang": "es"}).json()["lines"]
+    ]
     assert [(r["text"], r["status"]) for r in rows] == [("uno", "ready"), ("dos", "ready"), ("", "failed")]
     assert "didn't include" in rows[2]["error"]
 
@@ -273,8 +308,9 @@ def test_paste_by_time_number_and_position(client):
     assert [r["after"] for r in preview["rows"]] == ["Cero.", "Uno.", None]
     assert client.get(f"/dub/projects/{pid}/lines", params={"lang": "es"}).json()["lines"][0]["translation"] is None
 
-    numbered = client.post(f"/dub/projects/{pid}/paste",
-                           json={"language": "es", "text": "3. Dos.\n1) Cero.", "preview": False}).json()
+    numbered = client.post(
+        f"/dub/projects/{pid}/paste", json={"language": "es", "text": "3. Dos.\n1) Cero.", "preview": False}
+    ).json()
     assert numbered["shape"] == "numbered"
     assert numbered["applied"] == 2
     plain = client.post(f"/dub/projects/{pid}/paste", json={"language": "es", "text": "a\nb\nc\nd"}).json()
@@ -282,29 +318,43 @@ def test_paste_by_time_number_and_position(client):
     assert plain["unmatched"] == ["d"]
 
     client.patch(f"/dub/projects/{pid}/lines", json={"edits": [{"id": ids[0], "locked": True}]})
-    res = client.post(f"/dub/projects/{pid}/subtitles",
-                      json={"text": srt, "role": "target", "language": "es", "preview": False}).json()
+    res = client.post(
+        f"/dub/projects/{pid}/subtitles", json={"text": srt, "role": "target", "language": "es", "preview": False}
+    ).json()
     assert res["applied"] == 1
     rows = client.get(f"/dub/projects/{pid}/lines", params={"lang": "es"}).json()["lines"]
     assert [(r["translation"]["text"], r["translation"]["origin"]) for r in rows] == [
-        ("Cero.", "paste"), ("Uno.", "srt"), ("Dos.", "paste")]
+        ("Cero.", "paste"),
+        ("Uno.", "srt"),
+        ("Dos.", "paste"),
+    ]
 
 
 def test_shorten_suggests_and_accept_applies(client, llm):
     pid, ids = _project(_rows(1))
-    client.patch(f"/dub/projects/{pid}/lines", json={"language": "es", "edits": [{"id": ids[0], "translation": "Una traducción demasiado larga para el hueco"}]})
+    client.patch(
+        f"/dub/projects/{pid}/lines",
+        json={
+            "language": "es",
+            "edits": [{"id": ids[0], "translation": "Una traducción demasiado larga para el hueco"}],
+        },
+    )
 
     def shorter(payload):
         assert payload["lines"][0]["max_chars"] == int(40 * 0.9)  # 2.6 s slot x 15.5 cps
         return json.dumps({"translations": [{"id": "L1", "text": "Más corta"}]})
 
     llm.script = [shorter]
-    job = wait_job(client, client.post(f"/dub/projects/{pid}/shorten", json={"language": "es", "line_ids": ids}).json()["id"])
+    job = wait_job(
+        client, client.post(f"/dub/projects/{pid}/shorten", json={"language": "es", "line_ids": ids}).json()["id"]
+    )
     assert job["status"] == "done", job
     row = client.get(f"/dub/projects/{pid}/lines", params={"lang": "es"}).json()["lines"][0]["translation"]
     assert row["suggestion"] == "Más corta"
     assert row["text"].startswith("Una")
-    res = client.patch(f"/dub/projects/{pid}/lines", json={"language": "es", "edits": [{"id": ids[0], "accept_suggestion": True}]})
+    res = client.patch(
+        f"/dub/projects/{pid}/lines", json={"language": "es", "edits": [{"id": ids[0], "accept_suggestion": True}]}
+    )
     assert res.json()["lines"][0]["translation"]["text"] == "Más corta"
 
 
@@ -321,30 +371,40 @@ def test_capabilities_report_llm(client):
 
 
 def test_shifted_answers_are_caught_by_the_source_echo(client, llm):
-    pid, _ids = _project([
-        {"start": 0.0, "end": 2.0, "text": "So in other words, was"},
-        {"start": 2.1, "end": 3.0, "text": "he difficult to work with?"},
-        {"start": 4.0, "end": 6.0, "text": "Well, this is a long answer."},
-    ])
+    pid, _ids = _project(
+        [
+            {"start": 0.0, "end": 2.0, "text": "So in other words, was"},
+            {"start": 2.1, "end": 3.0, "text": "he difficult to work with?"},
+            {"start": 4.0, "end": 6.0, "text": "Well, this is a long answer."},
+        ]
+    )
 
     def shifted(payload):
-        return json.dumps({"translations": [
-            {"id": "L1", "src": "So in", "text": "Entonces, ¿fue difícil trabajar con él?"},
-            {"id": "L2", "src": "Well, this", "text": "Bueno, es una respuesta larga."},
-            {"id": "L3", "src": "", "text": ""},
-        ]})
+        return json.dumps(
+            {
+                "translations": [
+                    {"id": "L1", "src": "So in", "text": "Entonces, ¿fue difícil trabajar con él?"},
+                    {"id": "L2", "src": "Well, this", "text": "Bueno, es una respuesta larga."},
+                    {"id": "L3", "src": "", "text": ""},
+                ]
+            }
+        )
 
     def alone(line_id, text):
         def reply(payload):
             assert [line["id"] for line in payload["lines"]] == [line_id]
             return json.dumps({"translations": [{"id": line_id, "text": text}]})
+
         return reply
 
     llm.script = [shifted, alone("L2", "¿fue difícil trabajar con él?"), alone("L3", "Bueno, es una respuesta larga.")]
     job = wait_job(client, client.post(f"/dub/projects/{pid}/translate", json={"language": "es"}).json()["id"])
     assert job["result"]["translate"] == {"done": 3, "failed": 0, "skipped": 0, "origin": "llm"}
     rows = client.get(f"/dub/projects/{pid}/lines", params={"lang": "es"}).json()["lines"]
-    assert [r["translation"]["text"] for r in rows][1:] == ["¿fue difícil trabajar con él?", "Bueno, es una respuesta larga."]
+    assert [r["translation"]["text"] for r in rows][1:] == [
+        "¿fue difícil trabajar con él?",
+        "Bueno, es una respuesta larga.",
+    ]
 
 
 def test_echo_and_length_checks():
@@ -360,17 +420,25 @@ def test_echo_and_length_checks():
 
 
 def test_unproven_batch_replies_are_asked_again_alone(client, llm):
-    pid, _ = _project([{"start": 0.0, "end": 2.0, "text": "I think so."},
-                       {"start": 3.0, "end": 5.0, "text": "I think not."}])
+    pid, _ = _project(
+        [{"start": 0.0, "end": 2.0, "text": "I think so."}, {"start": 3.0, "end": 5.0, "text": "I think not."}]
+    )
 
     def ambiguous(payload):
-        return json.dumps({"translations": [{"id": "L1", "src": "I think", "text": "Creo que no."},
-                                            {"id": "L2", "src": "I think", "text": "Creo que sí."}]})
+        return json.dumps(
+            {
+                "translations": [
+                    {"id": "L1", "src": "I think", "text": "Creo que no."},
+                    {"id": "L2", "src": "I think", "text": "Creo que sí."},
+                ]
+            }
+        )
 
     def alone(payload):
         (line,) = payload["lines"]
-        return json.dumps({"translations": [{"id": line["id"], "text": "Creo que sí." if line["id"] == "L1"
-                                             else "Creo que no."}]})
+        return json.dumps(
+            {"translations": [{"id": line["id"], "text": "Creo que sí." if line["id"] == "L1" else "Creo que no."}]}
+        )
 
     llm.script = [ambiguous, alone, alone]
     job = wait_job(client, client.post(f"/dub/projects/{pid}/translate", json={"language": "es"}).json()["id"])
@@ -417,15 +485,18 @@ def test_translation_errors_are_redacted(client, llm):
 
 def test_shorten_asks_for_less_than_the_current_text_and_rejects_longer(client, llm):
     pid, ids = _project(_rows(1))
-    client.patch(f"/dub/projects/{pid}/lines",
-                 json={"language": "es", "edits": [{"id": ids[0], "translation": "Doce letras"}]})
+    client.patch(
+        f"/dub/projects/{pid}/lines", json={"language": "es", "edits": [{"id": ids[0], "translation": "Doce letras"}]}
+    )
 
     def longer(payload):
         assert payload["lines"][0]["max_chars"] == len("Doce letras") - 1
         return json.dumps({"translations": [{"id": "L1", "text": "Una frase bastante más larga"}]})
 
     llm.script = [longer]
-    job = wait_job(client, client.post(f"/dub/projects/{pid}/shorten", json={"language": "es", "line_ids": ids}).json()["id"])
+    job = wait_job(
+        client, client.post(f"/dub/projects/{pid}/shorten", json={"language": "es", "line_ids": ids}).json()["id"]
+    )
     row = client.get(f"/dub/projects/{pid}/lines", params={"lang": "es"}).json()["lines"][0]["translation"]
     assert job["result"]["shorten"]["failed"] == 1
     assert row["suggestion"] is None
@@ -457,8 +528,12 @@ def test_migration_adds_speaker_rates_to_an_existing_dub_database(tmp_path):
 
     engine = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
     with engine.connect() as conn:
-        conn.execute(text("CREATE TABLE dub_speakers (id VARCHAR PRIMARY KEY, project_id VARCHAR NOT NULL, "
-                          "label VARCHAR NOT NULL, name VARCHAR NOT NULL)"))
+        conn.execute(
+            text(
+                "CREATE TABLE dub_speakers (id VARCHAR PRIMARY KEY, project_id VARCHAR NOT NULL, "
+                "label VARCHAR NOT NULL, name VARCHAR NOT NULL)"
+            )
+        )
         conn.execute(text("INSERT INTO dub_speakers VALUES ('s', 'p', 'S1', 'Anna')"))
         conn.commit()
     run_migrations(engine)
@@ -519,7 +594,9 @@ def test_paste_keeps_a_line_locked_after_planning(client, monkeypatch):
         return plan
 
     monkeypatch.setattr(translate, "plan_paste", plan_then_lock)
-    res = client.post(f"/dub/projects/{pid}/paste", json={"language": "es", "text": "Uno\nDos", "preview": False}).json()
+    res = client.post(
+        f"/dub/projects/{pid}/paste", json={"language": "es", "text": "Uno\nDos", "preview": False}
+    ).json()
     assert res["applied"] == 1
     assert res["skipped"] == 1
     rows = client.get(f"/dub/projects/{pid}/lines", params={"lang": "es"}).json()["lines"]
@@ -532,6 +609,7 @@ def test_each_line_keeps_its_own_provider_error(client, llm):
     def fail(message):
         def reply(payload):
             raise RuntimeError(message)
+
         return reply
 
     def empty(payload):

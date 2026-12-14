@@ -2,34 +2,33 @@
 MLX backend implementation for TTS and STT using mlx-audio.
 """
 
-from typing import Optional, List, Tuple
 import asyncio
 import logging
 import traceback
-import numpy as np
 from pathlib import Path
+
+import numpy as np
 
 logger = logging.getLogger(__name__)
 
 # All MLX calls run on one worker thread; see mlx_thread.py.
-from .mlx_thread import _mlx_executor, _run_on_mlx_thread  # noqa: E402,F401
-
 # PATCH: Import and apply offline patch BEFORE any huggingface_hub usage
 # This prevents mlx_audio from making network requests when models are cached
-from ..utils.hf_offline_patch import patch_huggingface_hub_offline, ensure_original_qwen_config_cached  # noqa: E402
+from ..utils.hf_offline_patch import ensure_original_qwen_config_cached, patch_huggingface_hub_offline  # noqa: E402
+from .mlx_thread import _mlx_executor, _run_on_mlx_thread  # noqa: E402,F401
 
 patch_huggingface_hub_offline()
 ensure_original_qwen_config_cached()
 
-from . import TTSBackend, STTBackend, LANGUAGE_CODE_TO_NAME, WHISPER_HF_REPOS  # noqa: E402
-from .base import (  # noqa: E402
-    is_model_cached,
-    combine_voice_prompts as _combine_voice_prompts,
-    model_load_progress,
-    empty_mlx_cache,
-)
-from ..utils.cache import get_cache_key, get_cached_voice_prompt, cache_voice_prompt  # noqa: E402
+from ..utils.cache import cache_voice_prompt, get_cache_key, get_cached_voice_prompt  # noqa: E402
 from ..utils.transcript import TimedTranscript, normalize_segments, whisper_language  # noqa: E402
+from . import LANGUAGE_CODE_TO_NAME, WHISPER_HF_REPOS  # noqa: E402
+from .base import (  # noqa: E402
+    combine_voice_prompts as _combine_voice_prompts,
+    empty_mlx_cache,
+    is_model_cached,
+    model_load_progress,
+)
 
 
 class MLXTTSBackend:
@@ -77,7 +76,7 @@ class MLXTTSBackend:
             weight_extensions=(".safetensors", ".bin", ".npz"),
         )
 
-    async def load_model_async(self, model_size: Optional[str] = None):
+    async def load_model_async(self, model_size: str | None = None):
         """
         Lazy load the MLX TTS model.
 
@@ -155,7 +154,7 @@ class MLXTTSBackend:
         audio_path: str,
         reference_text: str,
         use_cache: bool = True,
-    ) -> Tuple[dict, bool]:
+    ) -> tuple[dict, bool]:
         """
         Create voice prompt from reference audio.
 
@@ -184,9 +183,8 @@ class MLXTTSBackend:
                     cached_audio_path = cached_prompt.get("ref_audio") or cached_prompt.get("ref_audio_path")
                     if cached_audio_path and Path(cached_audio_path).exists():
                         return cached_prompt, True
-                    else:
-                        # Cached file no longer exists, invalidate cache
-                        logger.warning("Cached audio file not found: %s, regenerating prompt", cached_audio_path)
+                    # Cached file no longer exists, invalidate cache
+                    logger.warning("Cached audio file not found: %s, regenerating prompt", cached_audio_path)
 
         # MLX voice prompt format - store audio path and text
         # The model will process this during generation
@@ -210,9 +208,9 @@ class MLXTTSBackend:
         text: str,
         voice_prompt: dict,
         language: str = "en",
-        seed: Optional[int] = None,
-        instruct: Optional[str] = None,
-    ) -> Tuple[np.ndarray, int]:
+        seed: int | None = None,
+        instruct: str | None = None,
+    ) -> tuple[np.ndarray, int]:
         """
         Generate audio from text using voice prompt.
 
@@ -348,7 +346,7 @@ class MLXSTTBackend:
         hf_repo = WHISPER_HF_REPOS.get(model_size, f"openai/whisper-{model_size}")
         return is_model_cached(hf_repo, weight_extensions=(".safetensors", ".bin", ".npz"))
 
-    async def load_model_async(self, model_size: Optional[str] = None):
+    async def load_model_async(self, model_size: str | None = None):
         """
         Lazy load the MLX Whisper model.
 
@@ -400,8 +398,8 @@ class MLXSTTBackend:
     async def transcribe(
         self,
         audio_path: str,
-        language: Optional[str] = None,
-        model_size: Optional[str] = None,
+        language: str | None = None,
+        model_size: str | None = None,
     ) -> str:
         """
         Transcribe audio to text.
@@ -436,12 +434,11 @@ class MLXSTTBackend:
                 # Extract text from result
                 if isinstance(result, str):
                     return result.strip()
-                elif isinstance(result, dict):
+                if isinstance(result, dict):
                     return result.get("text", "").strip()
-                elif hasattr(result, "text"):
+                if hasattr(result, "text"):
                     return result.text.strip()
-                else:
-                    return str(result).strip()
+                return str(result).strip()
             finally:
                 # Drop the local binding here, inside the frame a propagating
                 # traceback would keep alive, so the caller's drain can
@@ -470,8 +467,8 @@ class MLXSTTBackend:
     async def transcribe_timed(
         self,
         audio_path: str,
-        language: Optional[str] = None,
-        model_size: Optional[str] = None,
+        language: str | None = None,
+        model_size: str | None = None,
         word_timestamps: bool = False,
     ) -> TimedTranscript:
         """Transcribe with segment times, and word times when ``word_timestamps`` is set.
@@ -536,7 +533,7 @@ def _ensure_alignment_heads(model) -> bool:
     return True
 
 
-def _audio_duration(audio_path: str) -> Optional[float]:
+def _audio_duration(audio_path: str) -> float | None:
     try:
         import soundfile as sf
 
@@ -545,7 +542,7 @@ def _audio_duration(audio_path: str) -> Optional[float]:
         return None
 
 
-def _timed_from_mlx_result(result, language: Optional[str], duration: Optional[float]) -> TimedTranscript:
+def _timed_from_mlx_result(result, language: str | None, duration: float | None) -> TimedTranscript:
     if isinstance(result, str):
         text, segments, detected = result, [], None
     elif isinstance(result, dict):

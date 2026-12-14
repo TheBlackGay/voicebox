@@ -47,8 +47,9 @@ def _engine_for(db: Session, project: DubProject, profile_id: str, language: str
     return voice.choose_engine(language, options)
 
 
-def take_fingerprint(text: str, profile_id: str | None, engine: str | None, model_size: str | None,
-                     language: str, direction: str | None) -> str:
+def take_fingerprint(
+    text: str, profile_id: str | None, engine: str | None, model_size: str | None, language: str, direction: str | None
+) -> str:
     return store.fingerprint("take", text.strip(), profile_id, engine, model_size, language, direction or None)
 
 
@@ -126,8 +127,18 @@ def _fraction(ctx: JobContext) -> float:
     return state.get("fraction", 0.0)
 
 
-async def synthesize(ctx: JobContext, db: Session, project: DubProject, line: DubLine, row: DubLineTranslation,
-                     profile_id: str, engine: str, model_size: str | None, language: str, slot: float) -> None:
+async def synthesize(
+    ctx: JobContext,
+    db: Session,
+    project: DubProject,
+    line: DubLine,
+    row: DubLineTranslation,
+    profile_id: str,
+    engine: str,
+    model_size: str | None,
+    language: str,
+    slot: float,
+) -> None:
     """One take for one line, through the shared generation queue."""
     from ...services import history
     from ...services.generation import run_generation
@@ -139,9 +150,19 @@ async def synthesize(ctx: JobContext, db: Session, project: DubProject, line: Du
     for attempt in range(2):
         generation_id = str(uuid.uuid4())
         await history.create_generation(
-            profile_id=profile_id, text=row.text, language=language.split("-")[0], audio_path="", duration=0,
-            seed=None, db=db, instruct=instruct, generation_id=generation_id, status="generating", engine=engine,
-            model_size=model_size, source="dub",
+            profile_id=profile_id,
+            text=row.text,
+            language=language.split("-")[0],
+            audio_path="",
+            duration=0,
+            seed=None,
+            db=db,
+            instruct=instruct,
+            generation_id=generation_id,
+            status="generating",
+            engine=engine,
+            model_size=model_size,
+            source="dub",
         )
         row.take_status = "queued"
         row.take_error = None
@@ -150,8 +171,15 @@ async def synthesize(ctx: JobContext, db: Session, project: DubProject, line: Du
         enqueue_generation(
             generation_id,
             run_generation(
-                generation_id=generation_id, profile_id=profile_id, text=row.text, language=language.split("-")[0],
-                engine=engine, model_size=model_size, seed=None, instruct=instruct, mode="generate",
+                generation_id=generation_id,
+                profile_id=profile_id,
+                text=row.text,
+                language=language.split("-")[0],
+                engine=engine,
+                model_size=model_size,
+                seed=None,
+                instruct=instruct,
+                mode="generate",
             ),
         )
         gen = await _await_generation(ctx, generation_id)
@@ -191,8 +219,9 @@ async def _drop_generation(db: Session, generation_id: str) -> None:
         logger.debug("Couldn't delete superseded take %s: %s", generation_id, exc)
 
 
-def record_rate_sample(db: Session, project: DubProject, speaker_id: str | None, language: str, chars: int,
-                       seconds: float) -> None:
+def record_rate_sample(
+    db: Session, project: DubProject, speaker_id: str | None, language: str, chars: int, seconds: float
+) -> None:
     """Recalibrate the speaker's speaking rate from its first takes."""
     speaker = db.get(DubSpeaker, speaker_id) if speaker_id else None
     if speaker is None:
@@ -229,8 +258,9 @@ def lines_to_generate(db: Session, project: DubProject, language: str, scope: st
     return chosen
 
 
-async def generate_lines(ctx: JobContext, db: Session, project: DubProject, language: str,
-                         lines: list[DubLine], label: str = "Generating") -> int:
+async def generate_lines(
+    ctx: JobContext, db: Session, project: DubProject, language: str, lines: list[DubLine], label: str = "Generating"
+) -> int:
     speakers = {s.id: s for s in projects.speakers_of(db, project.id)}
     slot_by_id = timing.slots(projects.lines_of(db, project.id))
     made = 0
@@ -299,8 +329,9 @@ def fit_language(db: Session, project: DubProject, language: str) -> dict:
         row = translations.get(line.id)
         if row is None or line.id not in usable or row.take_duration is None:
             continue
-        items.append(fit.FitItem(line.id, line.speaker_id, line.start, line.end, row.take_duration,
-                                 slot_by_id[line.id]))
+        items.append(
+            fit.FitItem(line.id, line.speaker_id, line.start, line.end, row.take_duration, slot_by_id[line.id])
+        )
     factors = fit.phrase_factors(items, options.phrase_pace)
     counts = {"fits": 0, "tight": 0, "overflow": 0}
     for item in items:
@@ -353,9 +384,12 @@ async def run_autofit(ctx: JobContext) -> None:
     for round_number in range(MAX_FIT_ROUNDS):
         translations = projects.translations_of(ctx.db, project.id, language)
         lines = [
-            line for line in projects.lines_of(ctx.db, project.id)
+            line
+            for line in projects.lines_of(ctx.db, project.id)
             if (row := translations.get(line.id)) is not None
-            and row.fit_status == "overflow" and not row.allow_overlap and not line.locked
+            and row.fit_status == "overflow"
+            and not row.allow_overlap
+            and not line.locked
             and row.shorten_attempts < MAX_FIT_ROUNDS
         ]
         if not lines:
@@ -385,7 +419,8 @@ async def run_autofit(ctx: JobContext) -> None:
 
 def overflow_count(db: Session, project: DubProject, language: str) -> int:
     return sum(
-        1 for row in projects.translations_of(db, project.id, language).values()
+        1
+        for row in projects.translations_of(db, project.id, language).values()
         if row.fit_status == "overflow" and not row.allow_overlap
     )
 
@@ -394,5 +429,3 @@ def fit_summary(db: Session, project: DubProject, language: str) -> dict:
     rows = projects.translations_of(db, project.id, language).values()
     statuses = [row.fit_status for row in rows if row.fit_status]
     return {status: statuses.count(status) for status in ("fits", "tight", "overflow")}
-
-

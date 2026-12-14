@@ -78,12 +78,7 @@ def load_user_config() -> None:
     The file lives at ``~/.voicebox/config.json`` — outside the read-only app
     bundle — and holds an ``env`` map applied as environment variables, e.g.::
 
-        {
-          "env": {
-            "HF_TOKEN": "hf_xxx",
-            "HF_ENDPOINT": "https://hf-mirror.com"
-          }
-        }
+        {"env": {"HF_TOKEN": "hf_xxx", "HF_ENDPOINT": "https://hf-mirror.com"}}
 
     These are applied before torch / huggingface_hub initialize so download
     acceleration (HF_TOKEN / HF_ENDPOINT) works from the packaged app.
@@ -105,6 +100,110 @@ def load_user_config() -> None:
         if isinstance(value, str) and value:
             os.environ[key] = value
     logger.info("Loaded user config from: %s", config_file)
+
+
+# HuggingFace download accelerator. ``HF_ENDPOINT`` points huggingface_hub at
+# a mirror (e.g. https://hf-mirror.com) and ``HF_TOKEN`` authenticates gated
+# models. Both live in the same per-user config file ``env`` map that
+# :func:`load_user_config` applies at startup; the Settings UI reads and
+# writes them through :func:`get_hf_settings` / :func:`set_hf_settings`.
+HF_ENDPOINT_DEFAULT = "https://huggingface.co"
+
+
+def _read_config_data() -> dict:
+    """Read the per-user config JSON, returning ``{}`` when missing/broken."""
+    config_file = get_config_file()
+    if not config_file.exists():
+        return {}
+    try:
+        with open(config_file, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as e:
+        logger.warning("Failed to read user config %s: %s", config_file, e)
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write_config_data(data: dict) -> None:
+    """Atomically write the per-user config JSON."""
+    config_file = get_config_file()
+    config_file.parent.mkdir(parents=True, exist_ok=True)
+    tmp = config_file.with_name(config_file.name + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    tmp.replace(config_file)
+
+
+def get_hf_settings() -> dict:
+    """Current HuggingFace accelerator settings: ``{"endpoint": ..., "token": ...}``.
+
+    The config file (``~/.voicebox/config.json`` ``env`` map) wins; falling
+    back to the process environment so shell-exported values still show up.
+    """
+    env_map = _read_config_data().get("env")
+    env_map = env_map if isinstance(env_map, dict) else {}
+    return {
+        "endpoint": str(env_map.get("HF_ENDPOINT") or os.environ.get("HF_ENDPOINT") or ""),
+        "token": str(env_map.get("HF_TOKEN") or os.environ.get("HF_TOKEN") or ""),
+    }
+
+
+def set_hf_settings(endpoint: str | None, token: str | None) -> dict:
+    """Persist ``HF_ENDPOINT`` / ``HF_TOKEN`` into the per-user config file.
+
+    ``None`` or an empty string clears the value (restoring the default
+    huggingface.co endpoint and no token). The new values also go into
+    ``os.environ`` immediately, and when huggingface_hub is already imported
+    its module constants are updated too, so the next download picks them up
+    without an app restart.
+    """
+    data = _read_config_data()
+    env_map = data.get("env")
+    env_map = dict(env_map) if isinstance(env_map, dict) else {}
+    for key, value in (("HF_ENDPOINT", endpoint), ("HF_TOKEN", token)):
+        value = (value or "").strip()
+        if value:
+            env_map[key] = value
+            os.environ[key] = value
+        else:
+            env_map.pop(key, None)
+            os.environ.pop(key, None)
+    data["env"] = env_map
+    _write_config_data(data)
+    _apply_hf_settings_to_hub()
+    logger.info("Saved HuggingFace settings to %s", get_config_file())
+    return get_hf_settings()
+
+
+# Shape of huggingface_hub's resolve-URL template; the host prefix is what
+# the accelerator settings swap out.
+_HF_URL_TEMPLATE_SUFFIX = "/{repo_id}/resolve/{revision}/{filename}"
+
+
+def _apply_hf_settings_to_hub() -> None:
+    """Push the new endpoint/token into an already-imported huggingface_hub.
+
+    ``huggingface_hub.constants`` builds ``ENDPOINT`` and
+    ``HUGGINGFACE_CO_URL_TEMPLATE`` from ``HF_ENDPOINT`` at import time, and
+    ``file_download`` (plus the package top level) binds the template name
+    locally — patching only ``constants.ENDPOINT`` would leave download URLs
+    pointing at the old host. Refresh every binding so a running server picks
+    the change up without a restart. The token needs no patching: hf_hub 0.36
+    reads ``HF_TOKEN`` from the environment per request.
+    """
+    try:
+        import huggingface_hub
+        from huggingface_hub import constants as hf_constants, file_download as hf_file_download
+    except ImportError:
+        return
+    endpoint = (os.environ.get("HF_ENDPOINT") or HF_ENDPOINT_DEFAULT).rstrip("/")
+    template = endpoint + _HF_URL_TEMPLATE_SUFFIX
+    hf_constants.ENDPOINT = endpoint
+    hf_constants.HUGGINGFACE_CO_URL_TEMPLATE = template
+    hf_file_download.HUGGINGFACE_CO_URL_TEMPLATE = template
+    huggingface_hub.HUGGINGFACE_CO_URL_TEMPLATE = template
+    hf_constants.HF_TOKEN = os.environ.get("HF_TOKEN") or None
 
 
 def to_storage_path(path: str | Path) -> str:
@@ -147,9 +246,7 @@ def resolve_storage_path(path: str | Path | None) -> Path | None:
     # baked in (e.g. "data/profiles/..."). Joining those directly with
     # _data_dir produces a spurious "<data_dir>/data/profiles/..." nest.
     if stored_path.parts and stored_path.parts[0] == "data":
-        stored_path = (
-            Path(*stored_path.parts[1:]) if len(stored_path.parts) > 1 else Path()
-        )
+        stored_path = Path(*stored_path.parts[1:]) if len(stored_path.parts) > 1 else Path()
 
     return (_data_dir / stored_path).resolve()
 

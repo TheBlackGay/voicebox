@@ -10,8 +10,8 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from .. import config, models
-from ..services import history, personality, profiles, settings as settings_service, tts
 from ..database import Generation as DBGeneration, VoiceProfile as DBVoiceProfile, get_db
+from ..services import history, personality, profiles, settings as settings_service, tts
 from ..services.generation import release_generation_memory, run_generation
 from ..services.task_queue import cancel_generation as cancel_generation_job, enqueue_generation
 from ..utils.audio import load_audio
@@ -29,11 +29,7 @@ IMPORT_AUDIO_MAX_BYTES = 200 * 1024 * 1024  # 200 MB
 def _get_or_create_import_profile(db: Session) -> DBVoiceProfile:
     """Singleton profile every imported audio clip points at — keeps the
     Generation FK happy without making profile_id nullable across the schema."""
-    row = (
-        db.query(DBVoiceProfile)
-        .filter(DBVoiceProfile.name == IMPORTED_AUDIO_PROFILE_NAME)
-        .first()
-    )
+    row = db.query(DBVoiceProfile).filter(DBVoiceProfile.name == IMPORTED_AUDIO_PROFILE_NAME).first()
     if row is not None:
         return row
     row = DBVoiceProfile(
@@ -135,9 +131,7 @@ async def generate_speech(
     elif data.language == "sl":
         # Slovene is only accepted by the request schema for engines that speak it;
         # lenient agent paths (MCP, /speak) must not queue it for an engine that ignores it.
-        _check_controls(
-            data.model_copy(update={"instruct": None, "personality": False}), profile, engine, model_size
-        )
+        _check_controls(data.model_copy(update={"instruct": None, "personality": False}), profile, engine, model_size)
 
     if data.require_downloaded:
         from ..services.readiness import require_speech_model_downloaded
@@ -216,7 +210,7 @@ async def generate_speech(
             mode="generate",
             max_chunk_chars=data.max_chunk_chars,
             crossfade_ms=data.crossfade_ms,
-        )
+        ),
     )
 
     return generation
@@ -258,7 +252,7 @@ async def retry_generation(generation_id: str, db: Session = Depends(get_db)):
             seed=gen.seed,
             instruct=gen.instruct,
             mode="retry",
-        )
+        ),
     )
 
     return models.GenerationResponse.model_validate(gen)
@@ -303,7 +297,7 @@ async def regenerate_generation(generation_id: str, db: Session = Depends(get_db
             instruct=gen.instruct,
             mode="regenerate",
             version_id=version_id,
-        )
+        ),
     )
 
     return models.GenerationResponse.model_validate(gen)

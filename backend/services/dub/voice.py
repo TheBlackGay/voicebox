@@ -46,7 +46,7 @@ CLONE_ENGINES = (("chatterbox", None), ("qwen", "1.7B"), ("qwen", "0.6B"))
 def _features(audio: np.ndarray, sr: int, line: DubLine) -> np.ndarray | None:
     import librosa
 
-    clip = audio[int(line.start * sr):int(line.end * sr)]
+    clip = audio[int(line.start * sr) : int(line.end * sr)]
     if len(clip) < int(0.5 * sr):
         return None
     mfcc = librosa.feature.mfcc(y=clip, sr=sr, n_mfcc=20)
@@ -94,9 +94,9 @@ def pick_reference(
 ) -> tuple[list[DubLine], dict]:
     """Choose reference lines; returns them (in time order) and a summary for the Cast card."""
     candidates = [
-        line for line in lines
-        if line.end - line.start >= REFERENCE_LINE_MIN_SECONDS
-        and "low_confidence" not in (line.flags or [])
+        line
+        for line in lines
+        if line.end - line.start >= REFERENCE_LINE_MIN_SECONDS and "low_confidence" not in (line.flags or [])
     ]
     main = main_speaker_lines(candidates, vocals, sr) if candidates else []
     scored = []
@@ -228,8 +228,11 @@ async def build_clone(db: Session, project: DubProject, speaker: DubSpeaker) -> 
     vocals_path = store.artifact_path(project, "vocals") or store.artifact_path(project, "hq")
     if vocals_path is None:
         raise StageError("The extracted audio is missing; run Prepare again.", code="artifact_missing")
-    fp = store.fingerprint("clone", store.artifact_fingerprint(project, "vocals") or store.artifact_fingerprint(project, "hq"),
-                           [(line.id, line.start, line.end, line.source_text) for line in lines])
+    fp = store.fingerprint(
+        "clone",
+        store.artifact_fingerprint(project, "vocals") or store.artifact_fingerprint(project, "hq"),
+        [(line.id, line.start, line.end, line.source_text) for line in lines],
+    )
     if speaker.clone_profile_id and (speaker.reference or {}).get("fingerprint") == fp:
         existing = db.get(DBVoiceProfile, speaker.clone_profile_id)
         if existing is not None:
@@ -293,8 +296,9 @@ async def transcribe_reference(path: Path, project: DubProject) -> str:
     await asyncio.to_thread(unload_all_loaded_models)
     try:
         await load_stt_model(stt, size)
-        result = await stt.transcribe_timed(str(path), project.source_language or project.detected_language, size,
-                                            word_timestamps=False)
+        result = await stt.transcribe_timed(
+            str(path), project.source_language or project.detected_language, size, word_timestamps=False
+        )
         return " ".join(seg.text.strip() for seg in result.segments).strip()
     finally:
         await asyncio.to_thread(unload_all_loaded_models)
@@ -336,9 +340,12 @@ async def run_clone(ctx: JobContext) -> None:
         profile = await build_clone(ctx.db, project, speaker)
         if profile is None:
             if options.voice_profile_id:
-                projects.add_warning(project, "clone_fallback",
-                                     f"{speaker.name} has under {REFERENCE_MIN_SECONDS:g} s of clean speech, so the "
-                                     "project's library voice is used instead.")
+                projects.add_warning(
+                    project,
+                    "clone_fallback",
+                    f"{speaker.name} has under {REFERENCE_MIN_SECONDS:g} s of clean speech, so the "
+                    "project's library voice is used instead.",
+                )
             else:
                 raise StageError(
                     f"{speaker.name} has under {REFERENCE_MIN_SECONDS:g} s of clean speech to clone. "

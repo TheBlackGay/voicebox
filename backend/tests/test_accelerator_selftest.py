@@ -152,7 +152,19 @@ def test_no_nvidia_driver_falls_back_to_cpu(monkeypatch):
     assert get_torch_device() == "cpu"
 
 
-ROCM_7_2_ARCHS = ("gfx900", "gfx906", "gfx908", "gfx90a", "gfx942", "gfx1030", "gfx1100", "gfx1101", "gfx1102", "gfx1200", "gfx1201")
+ROCM_7_2_ARCHS = (
+    "gfx900",
+    "gfx906",
+    "gfx908",
+    "gfx90a",
+    "gfx942",
+    "gfx1030",
+    "gfx1100",
+    "gfx1101",
+    "gfx1102",
+    "gfx1200",
+    "gfx1201",
+)
 
 
 def test_rocm_gpu_without_kernels_falls_back_before_any_kernel_launch(monkeypatch):
@@ -556,7 +568,9 @@ def test_xpu_availability_failure_is_logged_once(monkeypatch, caplog):
     with caplog.at_level("WARNING"):
         assert platform_detect.xpu_available() is False
         assert platform_detect.xpu_available() is False
-    assert [r.getMessage() for r in caplog.records].count("XPU availability check failed: level zero driver exploded") == 1
+    assert [r.getMessage() for r in caplog.records].count(
+        "XPU availability check failed: level zero driver exploded"
+    ) == 1
 
 
 def test_forced_device_missing_reports_preference_unavailable(monkeypatch):

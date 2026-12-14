@@ -12,7 +12,6 @@ overhead.
 import logging
 import re
 from collections.abc import Callable
-from typing import List, Tuple
 
 import numpy as np
 
@@ -86,7 +85,7 @@ def split_text_into_chunks(
     text: str,
     max_chars: int = DEFAULT_MAX_CHUNK_CHARS,
     measure: ChunkMeasure = len,
-) -> List[str]:
+) -> list[str]:
     """Split *text* at natural boundaries into chunks of at most *max_chars*.
 
     Priority: sentence-end (``.!?``, Indic, Arabic, and CJK endings not preceded
@@ -104,7 +103,7 @@ def split_text_into_chunks(
     if measure(text) <= max_chars:
         return [text]
 
-    chunks: List[str] = []
+    chunks: list[str] = []
     remaining = text
 
     while remaining:
@@ -228,7 +227,7 @@ def _safe_hard_cut(segment: str, max_chars: int) -> int:
 
 
 def concatenate_audio_chunks(
-    chunks: List[np.ndarray],
+    chunks: list[np.ndarray],
     sample_rate: int,
     crossfade_ms: int = 50,
 ) -> np.ndarray:
@@ -309,6 +308,7 @@ async def generate_chunked(
     -------
     (audio, sample_rate) : Tuple[np.ndarray, int]
     """
+
     async def generate_one(
         chunk_text: str,
         chunk_seed: int | None,
@@ -334,9 +334,7 @@ async def generate_chunked(
                         len(chunk_text),
                     )
                     return np.asarray(trim_fn(chunk_audio, chunk_sr), dtype=np.float32), chunk_sr
-                raise RuntimeError(
-                    "TTS output remained unstable after retrying smaller text chunks"
-                )
+                raise RuntimeError("TTS output remained unstable after retrying smaller text chunks")
 
             retry_max_chars = max(MIN_RUNAWAY_RETRY_CHARS, chunk_size // 2)
             retry_chunks = split_text_into_chunks(
@@ -354,11 +352,7 @@ async def generate_chunked(
             )
             retry_audio: list[np.ndarray] = []
             for i, retry_text in enumerate(retry_chunks):
-                retry_seed = (
-                    chunk_seed + ((retry_depth + 1) * 1000) + i
-                    if chunk_seed is not None
-                    else None
-                )
+                retry_seed = chunk_seed + ((retry_depth + 1) * 1000) + i if chunk_seed is not None else None
                 audio, sample_rate = await generate_one(
                     retry_text,
                     retry_seed,
@@ -395,7 +389,7 @@ async def generate_chunked(
         len(chunks),
         max_chunk_chars,
     )
-    audio_chunks: List[np.ndarray] = []
+    audio_chunks: list[np.ndarray] = []
     sample_rate: int | None = None
 
     for i, chunk_text in enumerate(chunks):
@@ -436,7 +430,7 @@ async def generate_chunked_for_engine(
     crossfade_ms: int = 50,
     trim_fn=None,
     runaway_detector=None,
-) -> Tuple[np.ndarray, int]:
+) -> tuple[np.ndarray, int]:
     """Generate audio using the chunk measurement policy for *engine*."""
     return await generate_chunked(
         backend,

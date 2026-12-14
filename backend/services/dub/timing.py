@@ -16,10 +16,33 @@ CALIBRATION_TAKES = 5
 # Characters per second of natural TTS speech, spaces and punctuation included.
 # Starting points only; each speaker is recalibrated from its first takes.
 DEFAULT_RATES = {
-    "en": 15.0, "es": 15.5, "fr": 15.0, "it": 15.0, "pt": 15.0, "de": 14.0, "nl": 14.0,
-    "sv": 14.0, "da": 14.0, "no": 14.0, "fi": 13.0, "pl": 13.5, "ru": 13.5, "uk": 13.5,
-    "tr": 13.5, "el": 13.5, "ms": 15.0, "id": 15.0, "sw": 14.0, "ar": 12.0, "he": 12.0,
-    "hi": 13.0, "ja": 8.0, "zh": 5.5, "ko": 7.0, "th": 11.0, "vi": 13.0,
+    "en": 15.0,
+    "es": 15.5,
+    "fr": 15.0,
+    "it": 15.0,
+    "pt": 15.0,
+    "de": 14.0,
+    "nl": 14.0,
+    "sv": 14.0,
+    "da": 14.0,
+    "no": 14.0,
+    "fi": 13.0,
+    "pl": 13.5,
+    "ru": 13.5,
+    "uk": 13.5,
+    "tr": 13.5,
+    "el": 13.5,
+    "ms": 15.0,
+    "id": 15.0,
+    "sw": 14.0,
+    "ar": 12.0,
+    "he": 12.0,
+    "hi": 13.0,
+    "ja": 8.0,
+    "zh": 5.5,
+    "ko": 7.0,
+    "th": 11.0,
+    "vi": 13.0,
 }
 FALLBACK_RATE = 14.0
 

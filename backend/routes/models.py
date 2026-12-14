@@ -5,14 +5,13 @@ import shutil
 from functools import partial
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from sqlalchemy.orm import Session
 
 from .. import models
 from ..backends.stt_router import STTModelBusyError
-from ..utils.platform_detect import get_backend_type
 from ..services.task_queue import create_background_task
+from ..utils.platform_detect import get_backend_type
 from ..utils.progress import get_progress_manager
 from ..utils.tasks import get_task_manager
 
@@ -251,7 +250,7 @@ async def migrate_models(request: models.ModelMigrateRequest):
                             status="downloading",
                         )
                     except Exception as e:
-                        errors.append(f"{item.name}: {str(e)}")
+                        errors.append(f"{item.name}: {e!s}")
             else:
                 total_bytes = sum(_get_dir_size(d) for d in model_dirs)
                 progress_manager.update_progress(
@@ -270,7 +269,7 @@ async def migrate_models(request: models.ModelMigrateRequest):
                         await asyncio.to_thread(shutil.rmtree, str(item))
                         moved += 1
                     except Exception as e:
-                        errors.append(f"{item.name}: {str(e)}")
+                        errors.append(f"{item.name}: {e!s}")
 
             progress_manager.update_progress("migration", 1, 1, status="complete")
             progress_manager.mark_complete("migration")
@@ -442,7 +441,30 @@ async def get_model_status():
                 )
             )
 
+    statuses.extend(_external_model_statuses())
+
     return models.ModelStatusListResponse(models=statuses)
+
+
+def _external_model_statuses() -> list[models.ModelStatus]:
+    """Shell-model entries for configured external models (remote=True)."""
+    from ..services.external_models import all_rows
+
+    return [
+        models.ModelStatus(
+            model_name=f"external:{row.capability}:{row.id}",
+            display_name=row.display_name,
+            downloaded=True,
+            downloading=False,
+            size_mb=None,
+            loaded=False,
+            engine=row.capability,
+            available=True,
+            unavailable_reason=None,
+            remote=True,
+        )
+        for row in all_rows()
+    ]
 
 
 @router.post("/models/download")
@@ -505,6 +527,7 @@ async def cancel_model_download(request: models.ModelDownloadRequest):
 async def delete_model(model_name: str):
     """Delete a downloaded model from the HuggingFace cache."""
     from huggingface_hub import constants as hf_constants
+
     from ..backends import get_model_config, unload_model_by_config
 
     config = get_model_config(model_name)
@@ -529,7 +552,7 @@ async def delete_model(model_name: str):
                 if aux_cache_dir.exists():
                     shutil.rmtree(aux_cache_dir)
         except OSError as e:
-            raise HTTPException(status_code=500, detail=f"Failed to delete model cache directory: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Failed to delete model cache directory: {e!s}")
 
         return {"message": f"Model {model_name} deleted successfully"}
 
@@ -538,4 +561,4 @@ async def delete_model(model_name: str):
     except STTModelBusyError as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to delete model: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to delete model: {e!s}")

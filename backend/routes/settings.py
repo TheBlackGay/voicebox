@@ -18,6 +18,30 @@ async def get_config_file_endpoint():
     return {"path": str(get_config_file())}
 
 
+@router.get("/huggingface", response_model=models.HfSettingsResponse)
+async def get_hf_settings_endpoint():
+    """HuggingFace download accelerator settings (mirror URL + token).
+
+    Read from the per-user config file's ``env`` map, falling back to the
+    process environment so shell-exported values still show up.
+    """
+    from ..config import get_hf_settings
+
+    return get_hf_settings()
+
+
+@router.put("/huggingface", response_model=models.HfSettingsResponse)
+async def update_hf_settings_endpoint(patch: models.HfSettingsUpdate):
+    """Persist ``HF_ENDPOINT`` / ``HF_TOKEN`` into the per-user config file.
+
+    Also applies them to ``os.environ`` and an already-imported
+    ``huggingface_hub`` so the next download uses them without a restart.
+    """
+    from ..config import set_hf_settings
+
+    return set_hf_settings(patch.endpoint, patch.token)
+
+
 @router.get("/captures", response_model=models.CaptureSettingsResponse)
 async def get_capture_settings_endpoint(db: Session = Depends(get_db)):
     return settings_service.get_capture_settings(db)

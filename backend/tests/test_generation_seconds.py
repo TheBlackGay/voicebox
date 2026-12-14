@@ -26,8 +26,7 @@ from backend.database import Base, Generation as DBGeneration, VoiceProfile
 from backend.database.migrations import run_migrations
 from backend.models import HistoryQuery
 from backend.routes import history as history_routes
-from backend.services import generation as generation_service
-from backend.services import history as history_service
+from backend.services import generation as generation_service, history as history_service
 
 
 @pytest.fixture
@@ -98,8 +97,7 @@ def test_record_generation_time_never_raises():
 
 def test_run_generation_stores_time_before_completing(session_local, tmp_path, monkeypatch):
     from backend import backends
-    from backend.utils import audio as audio_utils
-    from backend.utils import chunked_tts
+    from backend.utils import audio as audio_utils, chunked_tts
 
     setup_db = session_local()
     _add_generation(setup_db)

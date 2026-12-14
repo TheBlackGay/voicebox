@@ -2,18 +2,28 @@
 Generation history management module.
 """
 
-from typing import List, Optional, Tuple
-from datetime import UTC, datetime
 import logging
 import uuid
-import shutil
-from pathlib import Path
-from sqlalchemy.orm import Session
-from sqlalchemy import or_
+from datetime import UTC, datetime
 
-from ..models import GenerationRequest, GenerationResponse, GenerationSource, HistoryQuery, HistoryResponse, HistoryListResponse, GenerationVersionResponse, EffectConfig
-from ..database import Generation as DBGeneration, GenerationVersion as DBGenerationVersion, StoryItem as DBStoryItem, VoiceProfile as DBVoiceProfile
+from sqlalchemy.orm import Session
+
 from .. import config
+from ..database import (
+    Generation as DBGeneration,
+    GenerationVersion as DBGenerationVersion,
+    StoryItem as DBStoryItem,
+    VoiceProfile as DBVoiceProfile,
+)
+from ..models import (
+    EffectConfig,
+    GenerationResponse,
+    GenerationSource,
+    GenerationVersionResponse,
+    HistoryListResponse,
+    HistoryQuery,
+    HistoryResponse,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +62,7 @@ def _get_versions_for_generations(generation_ids: list[str], db: Session) -> dic
     )
 
     versions_by_generation: dict[str, list] = {}
-    active_by_generation: dict[str, Optional[str]] = {}
+    active_by_generation: dict[str, str | None] = {}
     for v in versions_rows:
         versions = versions_by_generation.setdefault(v.generation_id, [])
         effects_chain = None
@@ -62,15 +72,17 @@ def _get_versions_for_generations(generation_ids: list[str], db: Session) -> dic
                 effects_chain = [EffectConfig(**e) for e in raw]
             except Exception:
                 pass
-        versions.append(GenerationVersionResponse(
-            id=v.id,
-            generation_id=v.generation_id,
-            label=v.label,
-            audio_path=v.audio_path,
-            effects_chain=effects_chain,
-            is_default=v.is_default,
-            created_at=v.created_at,
-        ))
+        versions.append(
+            GenerationVersionResponse(
+                id=v.id,
+                generation_id=v.generation_id,
+                label=v.label,
+                audio_path=v.audio_path,
+                effects_chain=effects_chain,
+                is_default=v.is_default,
+                created_at=v.created_at,
+            )
+        )
         if v.is_default:
             active_by_generation[v.generation_id] = v.id
 
@@ -94,13 +106,13 @@ async def create_generation(
     language: str,
     audio_path: str,
     duration: float,
-    seed: Optional[int],
+    seed: int | None,
     db: Session,
-    instruct: Optional[str] = None,
-    generation_id: Optional[str] = None,
+    instruct: str | None = None,
+    generation_id: str | None = None,
     status: str = "completed",
-    engine: Optional[str] = "qwen",
-    model_size: Optional[str] = None,
+    engine: str | None = "qwen",
+    model_size: str | None = None,
     source: GenerationSource = "manual",
 ) -> GenerationResponse:
     """
@@ -154,10 +166,10 @@ async def update_generation_status(
     generation_id: str,
     status: str,
     db: Session,
-    audio_path: Optional[str] = None,
-    duration: Optional[float] = None,
-    error: Optional[str] = None,
-) -> Optional[GenerationResponse]:
+    audio_path: str | None = None,
+    duration: float | None = None,
+    error: str | None = None,
+) -> GenerationResponse | None:
     """Update the status of a generation (used by async generation flow)."""
     generation = db.query(DBGeneration).filter_by(id=generation_id).first()
     if not generation:
@@ -179,21 +191,21 @@ async def update_generation_status(
 async def get_generation(
     generation_id: str,
     db: Session,
-) -> Optional[GenerationResponse]:
+) -> GenerationResponse | None:
     """
     Get a generation by ID.
-    
+
     Args:
         generation_id: Generation ID
         db: Database session
-        
+
     Returns:
         Generation or None if not found
     """
     generation = db.query(DBGeneration).filter_by(id=generation_id).first()
     if not generation:
         return None
-    
+
     return GenerationResponse.model_validate(generation)
 
 
@@ -203,79 +215,75 @@ async def list_generations(
 ) -> HistoryListResponse:
     """
     List generations with optional filters.
-    
+
     Args:
         query: Query parameters (filters, pagination)
         db: Database session
-        
+
     Returns:
         HistoryListResponse with items and total count
     """
     # Build base query with join to get profile name
-    q = db.query(
-        DBGeneration,
-        DBVoiceProfile.name.label('profile_name')
-    ).join(
-        DBVoiceProfile,
-        DBGeneration.profile_id == DBVoiceProfile.id
+    q = db.query(DBGeneration, DBVoiceProfile.name.label("profile_name")).join(
+        DBVoiceProfile, DBGeneration.profile_id == DBVoiceProfile.id
     )
-    
+
     # Dub takes live in their dub project, not in History.
     q = q.filter(DBGeneration.source != "dub")
 
     # Apply profile filter
     if query.profile_id:
         q = q.filter(DBGeneration.profile_id == query.profile_id)
-    
+
     # Apply search filter (searches in text content)
     if query.search:
         search_pattern = f"%{query.search}%"
         q = q.filter(DBGeneration.text.like(search_pattern))
-    
+
     # Get total count before pagination
     total_count = q.count()
-    
+
     # Apply ordering (newest first)
     q = q.order_by(DBGeneration.created_at.desc())
-    
+
     # Apply pagination
     q = q.offset(query.offset).limit(query.limit)
-    
+
     # Execute query
     results = q.all()
-    
+
     # Fetch versions for every generation on this page with a single
     # query instead of one SELECT per generation (N+1).
-    versions_by_generation = _get_versions_for_generations(
-        [generation.id for generation, _ in results], db
-    )
+    versions_by_generation = _get_versions_for_generations([generation.id for generation, _ in results], db)
 
     # Convert to HistoryResponse with profile_name
     items = []
     for generation, profile_name in results:
         versions, active_version_id = versions_by_generation[generation.id]
-        items.append(HistoryResponse(
-            id=generation.id,
-            profile_id=generation.profile_id,
-            profile_name=profile_name,
-            text=generation.text,
-            language=generation.language,
-            audio_path=generation.audio_path,
-            duration=generation.duration,
-            seed=generation.seed,
-            instruct=generation.instruct,
-            engine=generation.engine or "qwen",
-            model_size=generation.model_size,
-            status=generation.status or "completed",
-            error=generation.error,
-            is_favorited=bool(generation.is_favorited),
-            created_at=generation.created_at,
-            generation_seconds=generation.generation_seconds,
-            sample_rate=generation.sample_rate,
-            versions=versions,
-            active_version_id=active_version_id,
-        ))
-    
+        items.append(
+            HistoryResponse(
+                id=generation.id,
+                profile_id=generation.profile_id,
+                profile_name=profile_name,
+                text=generation.text,
+                language=generation.language,
+                audio_path=generation.audio_path,
+                duration=generation.duration,
+                seed=generation.seed,
+                instruct=generation.instruct,
+                engine=generation.engine or "qwen",
+                model_size=generation.model_size,
+                status=generation.status or "completed",
+                error=generation.error,
+                is_favorited=bool(generation.is_favorited),
+                created_at=generation.created_at,
+                generation_seconds=generation.generation_seconds,
+                sample_rate=generation.sample_rate,
+                versions=versions,
+                active_version_id=active_version_id,
+            )
+        )
+
     return HistoryListResponse(
         items=items,
         total=total_count,
@@ -288,11 +296,11 @@ async def delete_generation(
 ) -> bool:
     """
     Delete a generation.
-    
+
     Args:
         generation_id: Generation ID
         db: Database session
-        
+
     Returns:
         True if deleted, False if not found
     """
@@ -319,7 +327,7 @@ async def delete_generation(
     # Delete from database
     db.delete(generation)
     db.commit()
-    
+
     return True
 
 
@@ -377,7 +385,7 @@ async def delete_generations_by_profile(
         Number of generations deleted
     """
     generations = db.query(DBGeneration).filter_by(profile_id=profile_id).all()
-    
+
     count = 0
     for generation in generations:
         # Delete associated version files and rows first
@@ -406,29 +414,28 @@ async def delete_generations_by_profile(
 async def get_generation_stats(db: Session) -> dict:
     """
     Get generation statistics.
-    
+
     Args:
         db: Database session
-        
+
     Returns:
         Statistics dictionary
     """
     from sqlalchemy import func
-    
+
     total = db.query(func.count(DBGeneration.id)).scalar()
-    
+
     total_duration = db.query(func.sum(DBGeneration.duration)).scalar() or 0
-    
+
     # Get generations by profile
-    by_profile = db.query(
-        DBGeneration.profile_id,
-        func.count(DBGeneration.id).label('count')
-    ).group_by(DBGeneration.profile_id).all()
-    
+    by_profile = (
+        db.query(DBGeneration.profile_id, func.count(DBGeneration.id).label("count"))
+        .group_by(DBGeneration.profile_id)
+        .all()
+    )
+
     return {
         "total_generations": total,
         "total_duration_seconds": total_duration,
-        "generations_by_profile": {
-            profile_id: count for profile_id, count in by_profile
-        },
+        "generations_by_profile": {profile_id: count for profile_id, count in by_profile},
     }

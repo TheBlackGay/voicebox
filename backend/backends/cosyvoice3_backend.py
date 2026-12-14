@@ -175,8 +175,7 @@ class CosyVoice3TTSBackend:
         ref_audio = voice_prompt.get("ref_audio")
         if not ref_audio or not Path(ref_audio).exists():
             raise ValueError(
-                "CosyVoice3 requires a reference audio sample for voice cloning; "
-                f"file not found: {ref_audio}"
+                f"CosyVoice3 requires a reference audio sample for voice cloning; file not found: {ref_audio}"
             )
         ref_text = voice_prompt.get("ref_text", "")
 
@@ -194,19 +193,13 @@ class CosyVoice3TTSBackend:
             # instruction, which still clones from the reference audio.
             if instruct:
                 prompt_text = f"You are a helpful assistant. {instruct}<|endofprompt|>"
-                generator = self.model.inference_instruct2(
-                    text, prompt_text, ref_audio, stream=False
-                )
+                generator = self.model.inference_instruct2(text, prompt_text, ref_audio, stream=False)
             elif ref_text:
                 prompt_text = f"You are a helpful assistant.<|endofprompt|>{ref_text}"
-                generator = self.model.inference_zero_shot(
-                    text, prompt_text, ref_audio, stream=False
-                )
+                generator = self.model.inference_zero_shot(text, prompt_text, ref_audio, stream=False)
             else:
                 prompt_text = "You are a helpful assistant. 请用参考音频的声音朗读以下内容。<|endofprompt|>"
-                generator = self.model.inference_instruct2(
-                    text, prompt_text, ref_audio, stream=False
-                )
+                generator = self.model.inference_instruct2(text, prompt_text, ref_audio, stream=False)
 
             chunks = []
             for output in generator:

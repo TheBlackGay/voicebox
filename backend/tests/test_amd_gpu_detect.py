@@ -53,8 +53,7 @@ class TestAmdGpuWindows:
             # PowerShell is unavailable on macOS; model its count for the
             # reported AdapterCompatibility value using the query predicate.
             matches_manufacturer = (
-                "Advanced Micro Devices" in manufacturer
-                and "*Advanced Micro Devices*" in command[-1]
+                "Advanced Micro Devices" in manufacturer and "*Advanced Micro Devices*" in command[-1]
             )
             count = "1\n" if matches_manufacturer else "0\n"
             return MagicMock(stdout=count, returncode=0)

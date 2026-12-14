@@ -12,8 +12,7 @@ from .. import config, models
 from ..backends import UnsupportedSTTLanguageError, get_llm_model_configs, get_stt_model_configs
 from ..backends.base import ANY_WEIGHT_EXTENSIONS, is_model_cached
 from ..database import Capture as DBCapture, get_db
-from ..services import captures as captures_service
-from ..services import settings as settings_service
+from ..services import captures as captures_service, settings as settings_service
 from ..services.refinement import RefinementFlags
 from ..utils import media, upload
 from ..utils.transcript import TRANSCRIPT_FORMATS
@@ -207,21 +206,41 @@ async def capture_readiness_endpoint(db: Session = Depends(get_db)):
     """
     saved = settings_service.get_capture_settings(db)
 
-    stt_cfg = next(
-        (c for c in get_stt_model_configs() if c.model_size == saved.stt_model),
-        None,
+    external_stt = saved.stt_model.startswith("external:stt:")
+    stt_cfg = (
+        None
+        if external_stt
+        else next(
+            (c for c in get_stt_model_configs() if c.model_size == saved.stt_model),
+            None,
+        )
     )
     llm_cfg = next(
         (c for c in get_llm_model_configs() if c.model_size == saved.llm_model),
         None,
     )
 
-    if stt_cfg is None or llm_cfg is None:
+    if (stt_cfg is None and not external_stt) or llm_cfg is None:
         # Should be impossible — both fields are pattern-validated against
         # known sizes — but bail loudly rather than return half a response.
         raise HTTPException(
             status_code=500,
             detail=f"No model config for stt={saved.stt_model} or llm={saved.llm_model}",
+        )
+
+    if external_stt:
+        from ..services.external_models import get_row as get_external_row
+
+        ext = get_external_row(int(saved.stt_model.rsplit(":", 1)[-1]))
+        return models.CaptureReadinessResponse(
+            stt=models.ModelReadiness(
+                ready=ext is not None,
+                model_name=saved.stt_model,
+                display_name=ext.display_name if ext else saved.stt_model,
+                size=saved.stt_model,
+                size_mb=None,
+            ),
+            llm=_llm_readiness(saved, llm_cfg),
         )
 
     return models.CaptureReadinessResponse(

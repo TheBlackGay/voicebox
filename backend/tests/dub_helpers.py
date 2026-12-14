@@ -48,8 +48,11 @@ class FakeSTT:
 
         FakeSTT.calls.append((path, language, model_size, word_timestamps))
         words = [TranscriptWord(word=" Hello", start=0.1, end=0.5), TranscriptWord(word=" world.", start=0.6, end=1.2)]
-        return TimedTranscript(text="Hello world.", language="en",
-                               segments=[TranscriptSegment(id=0, start=0.1, end=1.2, text="Hello world.", words=words)])
+        return TimedTranscript(
+            text="Hello world.",
+            language="en",
+            segments=[TranscriptSegment(id=0, start=0.1, end=1.2, text="Hello world.", words=words)],
+        )
 
 
 def stub_models(monkeypatch) -> None:
@@ -118,8 +121,17 @@ def wait_job(client: TestClient, job_id: str, timeout: float = 120) -> dict:
 
 
 def make_video(path: Path, seconds: float = 3.0, audio_file: Path | None = None) -> Path:
-    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-           "-f", "lavfi", "-i", f"testsrc=size=160x120:rate=25:duration={seconds}"]
+    cmd = [
+        "ffmpeg",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        f"testsrc=size=160x120:rate=25:duration={seconds}",
+    ]
     if audio_file is not None:
         cmd += ["-i", str(audio_file)]
     else:

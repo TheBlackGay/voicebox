@@ -13,7 +13,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
-import numpy as np
 import pytest
 from fastapi import FastAPI, HTTPException
 from sqlalchemy import create_engine, inspect, text
@@ -28,9 +27,7 @@ from backend.database import Base, Generation as DBGeneration, VoiceProfile
 from backend.database.migrations import run_migrations
 from backend.models import GenerationRequest, HistoryQuery, VoiceProfileCreate
 from backend.routes import discovery
-from backend.services import engine_capabilities as caps
-from backend.services import generation as generation_service
-from backend.services import history as history_service
+from backend.services import engine_capabilities as caps, generation as generation_service, history as history_service
 from backend.services.profiles import create_profile
 
 REPO = Path(__file__).resolve().parents[2]
@@ -100,10 +97,7 @@ def test_tag_vocabulary_matches_the_composer():
 def test_app_language_lists_match_the_server():
     source = (REPO / "app/src/lib/constants/languages.ts").read_text()
     block = source.split("export const ENGINE_LANGUAGES", 1)[1].split("} as const;", 1)[0]
-    app = {
-        engine: set(re.findall(r"'([a-z]{2})'", body))
-        for engine, body in re.findall(r"(\w+): \[([^\]]*)\]", block)
-    }
+    app = {engine: set(re.findall(r"'([a-z]{2})'", body)) for engine, body in re.findall(r"(\w+): \[([^\]]*)\]", block)}
     for engine, entry in _by_engine().items():
         server = set().union(*(m["languages"] for m in entry["models"]))
         assert app[engine] == server, engine
@@ -255,7 +249,9 @@ def test_sample_rate_is_recorded_and_listed(tmp_path):
     Base.metadata.create_all(bind=engine)
     db = sessionmaker(autocommit=False, autoflush=False, bind=engine)()
     db.add(VoiceProfile(id="p", name="P", language="en"))
-    db.add(DBGeneration(id="g", profile_id="p", text="x", language="en", audio_path="", duration=1.0, status="completed"))
+    db.add(
+        DBGeneration(id="g", profile_id="p", text="x", language="en", audio_path="", duration=1.0, status="completed")
+    )
     db.commit()
 
     generation_service._record_generation_time("g", 2.04, db, sample_rate=24000)

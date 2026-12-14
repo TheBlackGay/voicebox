@@ -133,7 +133,9 @@ def test_tokens_group_into_whisper_style_words():
 
 
 def test_first_token_without_space_and_bare_boundary_tokens_open_words():
-    words = pb.tokens_to_words([tok("Hal", 0.0, 0.2), tok("lo", 0.2, 0.3), tok(" ", 0.3, 0.3), tok("4", 0.4, 0.5), tok("2", 0.5, 0.6)])
+    words = pb.tokens_to_words(
+        [tok("Hal", 0.0, 0.2), tok("lo", 0.2, 0.3), tok(" ", 0.3, 0.3), tok("4", 0.4, 0.5), tok("2", 0.5, 0.6)]
+    )
     assert [w["word"] for w in words] == [" Hallo", " 42"]
 
 
@@ -159,7 +161,14 @@ def test_segments_split_at_sentences_pauses_and_length():
 
 
 def test_transcript_has_whisper_shape_and_words_only_when_asked():
-    tokens = [tok(" Hello", 0.1, 0.5, 0.9), tok(" there", 0.5, 0.8), tok(".", 0.8, 0.9), tok(" General", 1.2, 1.6), tok(" Kenobi", 1.6, 2.2), tok(".", 2.2, 2.4)]
+    tokens = [
+        tok(" Hello", 0.1, 0.5, 0.9),
+        tok(" there", 0.5, 0.8),
+        tok(".", 0.8, 0.9),
+        tok(" General", 1.2, 1.6),
+        tok(" Kenobi", 1.6, 2.2),
+        tok(".", 2.2, 2.4),
+    ]
     plain = pb.transcript_from_tokens(tokens, 2.0, "pt-BR")
     assert isinstance(plain, TimedTranscript)
     assert plain.text == "Hello there. General Kenobi."
@@ -502,14 +511,18 @@ def _wav(seconds=1.0):
 
 def test_transcribe_route_runs_parakeet(client, router):
     _stt, _whisper, parakeet = router
-    res = client.post("/transcribe", data={"model": PARAKEET_MODEL_SIZE, "timestamps": "words"}, files={"file": ("a.wav", _wav())})
+    res = client.post(
+        "/transcribe", data={"model": PARAKEET_MODEL_SIZE, "timestamps": "words"}, files={"file": ("a.wav", _wav())}
+    )
     assert res.status_code == 200, res.text
     assert parakeet.calls == [("timed", None, PARAKEET_MODEL_SIZE, True)]
 
 
 def test_transcribe_route_refuses_parakeet_for_japanese(client, router):
     _stt, _whisper, parakeet = router
-    res = client.post("/transcribe", data={"model": PARAKEET_MODEL_SIZE, "language": "ja"}, files={"file": ("a.wav", _wav())})
+    res = client.post(
+        "/transcribe", data={"model": PARAKEET_MODEL_SIZE, "language": "ja"}, files={"file": ("a.wav", _wav())}
+    )
     assert res.status_code == 400
     assert "Whisper" in res.json()["detail"]
     assert parakeet.calls == []
@@ -565,7 +578,9 @@ def test_capture_settings_refuse_parakeet_with_an_uncovered_language(tmp_path):
     res = client.put("/settings/captures", json={"stt_model": PARAKEET_MODEL_SIZE})
     assert res.status_code == 400
     assert "Japanese" in res.json()["detail"]
-    assert client.put("/settings/captures", json={"stt_model": PARAKEET_MODEL_SIZE, "language": "fr"}).status_code == 200
+    assert (
+        client.put("/settings/captures", json={"stt_model": PARAKEET_MODEL_SIZE, "language": "fr"}).status_code == 200
+    )
     assert client.put("/settings/captures", json={"language": "zh"}).status_code == 400
     body = client.put("/settings/captures", json={"language": "auto"}).json()
     assert (body["stt_model"], body["language"]) == (PARAKEET_MODEL_SIZE, "auto")
@@ -593,8 +608,13 @@ def test_dub_transcribes_with_parakeet_when_chosen(dub_client, tmp_path):
     src = make_video(tmp_path / "clip.mp4", seconds=2.0)
     res = dub_client.post(
         "/dub/projects",
-        json={"path": str(src), "source_language": "en", "target_languages": ["es"], "consent": True,
-              "options": {"whisper_model": PARAKEET_MODEL_SIZE}},
+        json={
+            "path": str(src),
+            "source_language": "en",
+            "target_languages": ["es"],
+            "consent": True,
+            "options": {"whisper_model": PARAKEET_MODEL_SIZE},
+        },
     )
     job = wait_job(dub_client, res.json()["job"]["id"])
     assert job["status"] == "done", job
@@ -611,8 +631,13 @@ def test_dub_refuses_parakeet_for_an_uncovered_source_language(dub_client, tmp_p
     src = make_video(tmp_path / "clip.mp4", seconds=1.0)
     res = dub_client.post(
         "/dub/projects",
-        json={"path": str(src), "source_language": "ja", "target_languages": ["en"], "consent": True,
-              "options": {"whisper_model": PARAKEET_MODEL_SIZE}},
+        json={
+            "path": str(src),
+            "source_language": "ja",
+            "target_languages": ["en"],
+            "consent": True,
+            "options": {"whisper_model": PARAKEET_MODEL_SIZE},
+        },
     )
     job = wait_job(dub_client, res.json()["job"]["id"])
     assert job["status"] == "failed"

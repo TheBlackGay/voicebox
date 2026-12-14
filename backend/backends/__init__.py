@@ -10,19 +10,20 @@ and a model config registry that eliminates per-engine dispatch maps.
 # import time, which wraps transformers' tokenizer load against the
 # unconditional HuggingFace metadata call that otherwise raises on
 # HF_HUB_OFFLINE=1 and on network failures.
-from ..utils import hf_offline_patch  # noqa: F401
-
 import asyncio
 import functools
 import inspect
 import logging
-import time
 import threading
+import time
 from dataclasses import dataclass, field
 from functools import partial
-from typing import Protocol, Optional, Tuple, List
-from typing_extensions import runtime_checkable
+from typing import List, Optional, Protocol, Tuple
+
 import numpy as np
+from typing_extensions import runtime_checkable
+
+from ..utils import hf_offline_patch
 
 DEFAULT_LLM_MAX_TOKENS = 512
 DEFAULT_LLM_TEMPERATURE = 0.7
@@ -65,20 +66,42 @@ PARAKEET_MLX_REVISION = "ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15"
 PARAKEET_ONNX_REPO = "istupakov/parakeet-tdt-0.6b-v3-onnx"
 PARAKEET_ONNX_REVISION = "8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce"
 PARAKEET_LANGUAGES = (
-    "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it",
-    "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk",
+    "bg",
+    "cs",
+    "da",
+    "de",
+    "el",
+    "en",
+    "es",
+    "et",
+    "fi",
+    "fr",
+    "hr",
+    "hu",
+    "it",
+    "lt",
+    "lv",
+    "mt",
+    "nl",
+    "pl",
+    "pt",
+    "ro",
+    "ru",
+    "sk",
+    "sl",
+    "sv",
+    "uk",
 )
 
 # Every model id the STT entry points accept: Whisper sizes, then Parakeet.
 STT_MODEL_SIZES = (*WHISPER_HF_REPOS, PARAKEET_MODEL_SIZE)
 
 
-
 class UnsupportedSTTLanguageError(ValueError):
     """The chosen STT model can't transcribe the requested language."""
 
 
-def stt_language_error(model_size: Optional[str], language: Optional[str]) -> Optional[str]:
+def stt_language_error(model_size: str | None, language: str | None) -> str | None:
     """Why *model_size* can't transcribe *language*, or None when it can.
 
     Whisper takes any language it knows. Parakeet covers 25 European
@@ -112,7 +135,6 @@ def stt_model_name(model_size: str) -> str:
 # Needs the names above, so it is imported once they exist.
 from .stt_router import STTRouter  # noqa: E402
 
-
 # mlx-audio's Chatterbox loader fetches the S3 speech tokenizer from this
 # second repo; see chatterbox_mlx_backend.
 CHATTERBOX_MLX_S3_TOKENIZER_REPO = "mlx-community/S3TokenizerV2"
@@ -130,7 +152,7 @@ MODEL_LICENCES: dict[str, bool] = {
 }
 
 
-def licence_allows_commercial_use(licence: str) -> Optional[bool]:
+def licence_allows_commercial_use(licence: str) -> bool | None:
     """Return whether a model licence permits commercial use, or None if unknown."""
     return MODEL_LICENCES.get(licence)
 
@@ -171,7 +193,7 @@ class TTSBackend(Protocol):
         audio_path: str,
         reference_text: str,
         use_cache: bool = True,
-    ) -> Tuple[dict, bool]:
+    ) -> tuple[dict, bool]:
         """
         Create voice prompt from reference audio.
 
@@ -182,9 +204,9 @@ class TTSBackend(Protocol):
 
     async def combine_voice_prompts(
         self,
-        audio_paths: List[str],
-        reference_texts: List[str],
-    ) -> Tuple[np.ndarray, str]:
+        audio_paths: list[str],
+        reference_texts: list[str],
+    ) -> tuple[np.ndarray, str]:
         """
         Combine multiple voice prompts.
 
@@ -198,9 +220,9 @@ class TTSBackend(Protocol):
         text: str,
         voice_prompt: dict,
         language: str = "en",
-        seed: Optional[int] = None,
-        instruct: Optional[str] = None,
-    ) -> Tuple[np.ndarray, int]:
+        seed: int | None = None,
+        instruct: str | None = None,
+    ) -> tuple[np.ndarray, int]:
         """
         Generate audio from text.
 
@@ -238,8 +260,8 @@ class STTBackend(Protocol):
     async def transcribe(
         self,
         audio_path: str,
-        language: Optional[str] = None,
-        model_size: Optional[str] = None,
+        language: str | None = None,
+        model_size: str | None = None,
     ) -> str:
         """
         Transcribe audio to text.
@@ -252,8 +274,8 @@ class STTBackend(Protocol):
     async def transcribe_timed(
         self,
         audio_path: str,
-        language: Optional[str] = None,
-        model_size: Optional[str] = None,
+        language: str | None = None,
+        model_size: str | None = None,
         word_timestamps: bool = False,
     ) -> TimedTranscript:
         """
@@ -284,11 +306,11 @@ class LLMBackend(Protocol):
     async def generate(
         self,
         prompt: str,
-        system: Optional[str] = None,
+        system: str | None = None,
         max_tokens: int = DEFAULT_LLM_MAX_TOKENS,
         temperature: float = DEFAULT_LLM_TEMPERATURE,
-        model_size: Optional[str] = None,
-        examples: Optional[list[tuple[str, str]]] = None,
+        model_size: str | None = None,
+        examples: list[tuple[str, str]] | None = None,
     ) -> str:
         """Run a single-turn chat completion and return the assistant reply.
 
@@ -300,18 +322,16 @@ class LLMBackend(Protocol):
         """
         ...
 
-    def unload_model(self) -> None:
-        ...
+    def unload_model(self) -> None: ...
 
-    def is_loaded(self) -> bool:
-        ...
+    def is_loaded(self) -> bool: ...
 
 
 # Global backend instances
-_tts_backend: Optional[TTSBackend] = None
+_tts_backend: TTSBackend | None = None
 _tts_backends: dict[str, TTSBackend] = {}
 _tts_backends_lock = threading.Lock()
-_stt_backend: Optional[STTBackend] = None
+_stt_backend: STTBackend | None = None
 # Building a backend can wait on device resolution; two threads must not both build one.
 _stt_backend_lock = threading.Lock()
 _llm_backends: dict[str, LLMBackend] = {}
@@ -321,9 +341,9 @@ _llm_backends_lock = threading.Lock()
 # capture settings on startup and refreshed whenever the settings service
 # writes an update. Empty strings and None both mean "unset" and fall back
 # to the built-in Qwen3 backend.
-_custom_llm_endpoint: Optional[str] = None
-_custom_llm_model: Optional[str] = None
-_custom_llm_api_key: Optional[str] = None
+_custom_llm_endpoint: str | None = None
+_custom_llm_model: str | None = None
+_custom_llm_api_key: str | None = None
 
 # ``_llm_backends`` key for the singleton OpenAI-compat backend. Extracted
 # so ``set_llm_config`` (cache invalidation) and ``get_llm_backend`` (cache
@@ -382,6 +402,7 @@ def enabled_tts_engines() -> dict[str, str]:
         **{engine: name for engine, name in EXPERIMENTAL_TTS_ENGINES.items() if engine in enabled},
     }
 
+
 LLM_ENGINES = {
     "qwen_llm": "Qwen3 LLM",
 }
@@ -398,7 +419,7 @@ OMNIVOICE_INTEL_MAC_REASON = "OmniVoice needs PyTorch 2.5 or newer, which isn't 
 ZONOS3_INTEL_MAC_REASON = "ZONOS3-Mini needs PyTorch 2.4 or newer, which isn't available for Intel Macs."
 
 
-def engine_unavailable_reason(engine: str) -> Optional[str]:
+def engine_unavailable_reason(engine: str) -> str | None:
     """Why *engine* can't run on this machine, or None when it can."""
     if engine == "omnivoice" and is_intel_mac():
         return OMNIVOICE_INTEL_MAC_REASON
@@ -781,7 +802,16 @@ def _get_qwen_llm_configs() -> list[ModelConfig]:
         repo_4 = "Qwen/Qwen3-4B"
 
     common_languages = [
-        "en", "zh", "ja", "ko", "de", "fr", "ru", "pt", "es", "it",
+        "en",
+        "zh",
+        "ja",
+        "ko",
+        "de",
+        "fr",
+        "ru",
+        "pt",
+        "es",
+        "it",
     ]
 
     return [
@@ -856,7 +886,7 @@ def get_stt_model_configs() -> list[ModelConfig]:
 # Lookup helpers — these replace the if/elif chains in main.py
 
 
-def get_model_config(model_name: str) -> Optional[ModelConfig]:
+def get_model_config(model_name: str) -> ModelConfig | None:
     """Look up a model config by model_name."""
     for cfg in get_all_model_configs():
         if cfg.model_name == model_name:
@@ -906,13 +936,13 @@ async def track_model_download(config: ModelConfig, load, *, force: bool = False
     the retry fails too, its error is raised: it is the attempt that went
     online, so it names the real problem rather than the offline miss.
     """
-    from .base import ANY_WEIGHT_EXTENSIONS, is_model_cached
     from ..utils.download_state import (
         is_download_in_progress,
         mark_download_started,
         mark_download_verified,
         verified_snapshot_complete,
     )
+    from .base import ANY_WEIGHT_EXTENSIONS, is_model_cached
 
     async def run_load():
         result = load()
@@ -974,9 +1004,9 @@ async def load_stt_model(backend: STTBackend, model_size: str) -> None:
 
 async def load_llm_model(backend: LLMBackend, model_size: str) -> None:
     """Load a local Qwen LLM size through download tracking; remote endpoints need no load."""
-    from .openai_compat_backend import OpenAICompatLLMBackend
+    from .external_backend import ExternalLLMBackend
 
-    if isinstance(backend, OpenAICompatLLMBackend):
+    if isinstance(backend, ExternalLLMBackend):
         return
     config = find_model_config(get_llm_model_configs(), "qwen_llm", model_size)
     if config is None:
@@ -1019,9 +1049,9 @@ async def ensure_model_cached_or_raise(engine: str, model_size: str = "default")
 
 def unload_model_by_config(config: ModelConfig) -> bool:
     """Unload a model given its config. Returns True if it was loaded, False otherwise."""
-    from . import get_tts_backend_for_engine
-    from ..services import tts, transcribe
+    from ..services import transcribe, tts
     from ..utils.cache import clear_voice_prompt_memory_cache
+    from . import get_tts_backend_for_engine
 
     if config.engine in STT_ENGINES:
         stt = transcribe.get_whisper_model()
@@ -1221,8 +1251,8 @@ def _sweep_when_idle(poll_seconds: float) -> list[str]:
 
 def check_model_loaded(config: ModelConfig) -> bool:
     """Check if a model is currently loaded."""
+    from ..services import transcribe, tts
     from . import get_tts_backend_for_engine
-    from ..services import tts, transcribe
 
     try:
         if config.engine in STT_ENGINES:
@@ -1251,8 +1281,8 @@ def check_model_loaded(config: ModelConfig) -> bool:
 
 def get_model_load_func(config: ModelConfig):
     """Return a callable that loads/downloads the model."""
+    from ..services import transcribe, tts
     from . import get_tts_backend_for_engine
-    from ..services import tts, transcribe
 
     if config.engine in STT_ENGINES:
         return lambda: transcribe.get_whisper_model().load_model(config.model_size)
@@ -1269,7 +1299,7 @@ def get_model_load_func(config: ModelConfig):
     return lambda: get_tts_backend_for_engine(config.engine).load_model()
 
 
-def get_existing_tts_backend(engine: str = "qwen") -> Optional[TTSBackend]:
+def get_existing_tts_backend(engine: str = "qwen") -> TTSBackend | None:
     """The TTS backend for ``engine`` if one was already created, without creating it.
 
     Creating a backend resolves its device, which can wait on a running
@@ -1310,7 +1340,15 @@ def get_tts_backend_for_engine(engine: str) -> TTSBackend:
         if engine in _tts_backends:
             return _tts_backends[engine]
 
-        if engine == "qwen":
+        if engine.startswith("external:tts:"):
+            from ..services.external_models import get_row as get_external_row
+            from .external_backend import ExternalTTSBackend
+
+            row = get_external_row(int(engine.rsplit(":", 1)[-1]))
+            if row is None:
+                raise KeyError(f"External TTS model {engine!r} no longer exists")
+            backend = ExternalTTSBackend(row)
+        elif engine == "qwen":
             backend_type = get_backend_type()
             if backend_type == "mlx":
                 from .mlx_backend import MLXTTSBackend
@@ -1395,11 +1433,37 @@ def _make_stt_backend() -> STTBackend:
         from .mlx_backend import MLXSTTBackend
         from .parakeet_backend import ParakeetMLXBackend
 
-        return _track_activity(STTRouter(MLXSTTBackend(), ParakeetMLXBackend))
+        return _track_activity(STTRouter(MLXSTTBackend(), ParakeetMLXBackend, _external_stt_factory))
     from .parakeet_backend import ParakeetONNXBackend
     from .pytorch_backend import PyTorchSTTBackend
 
-    return _track_activity(STTRouter(PyTorchSTTBackend(), ParakeetONNXBackend))
+    return _track_activity(STTRouter(PyTorchSTTBackend(), ParakeetONNXBackend, _external_stt_factory))
+
+
+def _external_stt_factory(model_size: str) -> object:
+    """Build an ``ExternalSTTBackend`` for an ``external:stt:<id>`` model id."""
+    from ..services.external_models import get_row
+    from .external_backend import ExternalSTTBackend
+
+    row = get_row(int(model_size.rsplit(":", 1)[-1]))
+    if row is None:
+        raise KeyError(f"External STT model {model_size!r} no longer exists")
+    return ExternalSTTBackend(row)
+
+
+def invalidate_external_backends() -> None:
+    """Drop cached external backend instances.
+
+    Called by the external-models service after CRUD writes so edits to
+    base_url / model / voice / api_key take effect on the next call.
+    """
+    global _tts_backends
+    with _tts_backends_lock:
+        for key in [k for k in _tts_backends if k.startswith("external:")]:
+            _tts_backends.pop(key, None)
+    router = _stt_backend
+    if router is not None and hasattr(router, "invalidate_external"):
+        router.invalidate_external()
 
 
 def stt_model_loaded(stt, model_size: str) -> bool:
@@ -1410,9 +1474,9 @@ def stt_model_loaded(stt, model_size: str) -> bool:
 
 
 def set_llm_config(
-    endpoint: Optional[str],
-    model: Optional[str],
-    api_key: Optional[str],
+    endpoint: str | None,
+    model: str | None,
+    api_key: str | None,
 ) -> None:
     """Update the runtime custom-LLM endpoint config atomically.
 
@@ -1432,11 +1496,7 @@ def set_llm_config(
     model = model or None
     api_key = api_key or None
     with _llm_backends_lock:
-        changed = (
-            endpoint != _custom_llm_endpoint
-            or model != _custom_llm_model
-            or api_key != _custom_llm_api_key
-        )
+        changed = endpoint != _custom_llm_endpoint or model != _custom_llm_model or api_key != _custom_llm_api_key
         _custom_llm_endpoint = endpoint
         _custom_llm_model = model
         _custom_llm_api_key = api_key
@@ -1457,7 +1517,7 @@ def get_llm_backend() -> LLMBackend:
     can't race a ``set_llm_config()`` write and end up talking to a
     prior endpoint using fresh credentials, or the reverse.
     """
-    from .openai_compat_backend import OpenAICompatLLMBackend
+    from .external_backend import ExternalLLMBackend
 
     with _llm_backends_lock:
         endpoint = _custom_llm_endpoint
@@ -1467,7 +1527,7 @@ def get_llm_backend() -> LLMBackend:
             cached = _llm_backends.get(_OPENAI_COMPAT_CACHE_KEY)
             if cached is not None:
                 return cached
-            backend = OpenAICompatLLMBackend(
+            backend = ExternalLLMBackend.from_config(
                 endpoint=endpoint,
                 model=model,
                 api_key=api_key,

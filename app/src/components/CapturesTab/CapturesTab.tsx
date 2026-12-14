@@ -27,6 +27,14 @@ import { CapturePill } from '@/components/CapturePill/CapturePill';
 import { CaptureInlinePlayer } from '@/components/CapturesTab/CaptureInlinePlayer';
 import { DictationReadinessChecklist } from '@/components/CapturesTab/DictationReadinessChecklist';
 import {
+  ListPane,
+  ListPaneHeader,
+  ListPaneScroll,
+  ListPaneSearch,
+  ListPaneTitle,
+  ListPaneTitleRow,
+} from '@/components/ListPane';
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -47,14 +55,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Textarea } from '@/components/ui/textarea';
-import {
-  ListPane,
-  ListPaneHeader,
-  ListPaneScroll,
-  ListPaneSearch,
-  ListPaneTitle,
-  ListPaneTitleRow,
-} from '@/components/ListPane';
 import { useToast } from '@/components/ui/use-toast';
 import { apiClient } from '@/lib/api/client';
 import type {
@@ -64,11 +64,12 @@ import type {
   VoiceProfileResponse,
 } from '@/lib/api/types';
 import { GENERATION_LANGUAGE_CODES, type LanguageCode } from '@/lib/constants/languages';
-import { sttModelFullLabel } from '@/lib/constants/stt';
+import { isExternalSttModel, parseExternalSttId, sttModelFullLabel } from '@/lib/constants/stt';
 import { BOTTOM_SAFE_AREA_PADDING } from '@/lib/constants/ui';
 import { useCaptureRecordingSession } from '@/lib/hooks/useCaptureRecordingSession';
-import { dubLanguageName } from '@/lib/hooks/useDub';
 import { useDictationReadiness } from '@/lib/hooks/useDictationReadiness';
+import { dubLanguageName } from '@/lib/hooks/useDub';
+import { externalModelDisplayName, useExternalModels } from '@/lib/hooks/useExternalModels';
 import { describeCapability, isCapabilityUsable, useReadiness } from '@/lib/hooks/useReadiness';
 import { useCaptureSettings } from '@/lib/hooks/useSettings';
 import { cn } from '@/lib/utils/cn';
@@ -166,6 +167,12 @@ export function CapturesTab() {
 
   const { settings: captureSettings, update: updateCaptureSettings } = useCaptureSettings();
   const sttModel = captureSettings?.stt_model ?? 'turbo';
+  // When the active STT model is an external row, resolve its display name
+  // for the model summary; a deleted row falls back to the generic label.
+  const { models: externalModels } = useExternalModels();
+  const externalSttRow = isExternalSttModel(sttModel)
+    ? externalModels?.find((row) => row.id === parseExternalSttId(sttModel))
+    : undefined;
   const llmModel = captureSettings?.llm_model ?? '0.6B';
   const hotkeyEnabled = captureSettings?.hotkey_enabled ?? false;
   const pushToTalkKeys = captureSettings?.chord_push_to_talk_keys ?? [];
@@ -197,7 +204,13 @@ export function CapturesTab() {
     if (readiness.canRecord && !session.isRecording && !session.isUploading) {
       session.toggleRecording();
     }
-  }, [dictationRequested, readiness.isLoading, readiness.canRecord, session, setDictationRequested]);
+  }, [
+    dictationRequested,
+    readiness.isLoading,
+    readiness.canRecord,
+    session,
+    setDictationRequested,
+  ]);
 
   const { data: capturesData, isLoading: capturesLoading } = useQuery({
     queryKey: ['captures'],
@@ -271,9 +284,7 @@ export function CapturesTab() {
   // referenced profile was deleted) fall through to the first profile.
   const storedVoiceId = captureSettings?.default_playback_voice_id ?? null;
   const playAsVoice =
-    (storedVoiceId && profiles?.find((p) => p.id === storedVoiceId)) ||
-    profiles?.[0] ||
-    null;
+    (storedVoiceId && profiles?.find((p) => p.id === storedVoiceId)) || profiles?.[0] || null;
   const playAsVoiceId = playAsVoice?.id ?? null;
   // Captures can be in languages speech generation doesn't take (Parakeet's
   // Ukrainian, Romanian, ...); /generate would refuse them, so Play as is off.
@@ -282,7 +293,10 @@ export function CapturesTab() {
     !(GENERATION_LANGUAGE_CODES as readonly string[]).includes(selected.language);
   const playAsBlockedReason = playAsLanguageBlocked
     ? t('captures.actions.playAsUnsupportedLanguage', {
-        language: dubLanguageName(selected?.language?.trim().replace('_', '-').split('-')[0], i18n.language),
+        language: dubLanguageName(
+          selected?.language?.trim().replace('_', '-').split('-')[0],
+          i18n.language,
+        ),
       })
     : undefined;
 
@@ -293,12 +307,22 @@ export function CapturesTab() {
       queryClient.invalidateQueries({ queryKey: ['captures'] });
     },
     onError: (err: Error) => {
-      toast({ title: t('captures.toast.deleteFailed'), description: err.message, variant: 'destructive' });
+      toast({
+        title: t('captures.toast.deleteFailed'),
+        description: err.message,
+        variant: 'destructive',
+      });
     },
   });
 
   const playAsMutation = useMutation({
-    mutationFn: async ({ capture, voice }: { capture: CaptureResponse; voice: VoiceProfileResponse }) => {
+    mutationFn: async ({
+      capture,
+      voice,
+    }: {
+      capture: CaptureResponse;
+      voice: VoiceProfileResponse;
+    }) => {
       const text = capture.transcript_refined || capture.transcript_raw;
       if (!text.trim()) throw new Error(t('captures.noTranscriptError'));
       const language = (capture.language || voice.language) as LanguageCode;
@@ -306,8 +330,17 @@ export function CapturesTab() {
       // profile's stored engine preference. Cloned profiles without an
       // override fall through to whatever the backend picks.
       const engine = voice.default_engine as
-        | 'qwen' | 'qwen_custom_voice' | 'qwen_voice_design' | 'luxtts' | 'chatterbox'
-        | 'chatterbox_turbo' | 'tada' | 'kokoro' | 'omnivoice' | 'zonos3' | 'cosyvoice3'
+        | 'qwen'
+        | 'qwen_custom_voice'
+        | 'qwen_voice_design'
+        | 'luxtts'
+        | 'chatterbox'
+        | 'chatterbox_turbo'
+        | 'tada'
+        | 'kokoro'
+        | 'omnivoice'
+        | 'zonos3'
+        | 'cosyvoice3'
         | undefined;
       return apiClient.generateSpeech({
         profile_id: voice.id,
@@ -324,7 +357,11 @@ export function CapturesTab() {
       addPendingGeneration(result.id);
     },
     onError: (err: Error) => {
-      toast({ title: t('captures.toast.playAsFailed'), description: err.message, variant: 'destructive' });
+      toast({
+        title: t('captures.toast.playAsFailed'),
+        description: err.message,
+        variant: 'destructive',
+      });
     },
   });
 
@@ -374,15 +411,11 @@ export function CapturesTab() {
   const handleExportAudio = async () => {
     if (!selected) return;
     try {
-      const dest = await filesystem.saveFile(
-        `capture_${selected.id.slice(0, 8)}.wav`,
-        async () => {
-          const res = await fetch(apiClient.getCaptureAudioUrl(selected.id));
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          return res.blob();
-        },
-        [{ name: 'Audio', extensions: ['wav'] }],
-      );
+      const dest = await filesystem.saveFile(`capture_${selected.id.slice(0, 8)}.wav`, async () => {
+        const res = await fetch(apiClient.getCaptureAudioUrl(selected.id));
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.blob();
+      }, [{ name: 'Audio', extensions: ['wav'] }]);
       if (dest) exportToastSuccess(dest);
     } catch (err) {
       exportToastError(err);
@@ -416,20 +449,17 @@ export function CapturesTab() {
     }
     const captureId = selected.id;
     try {
-      const dest = await filesystem.saveFile(
-        `capture_${captureId.slice(0, 8)}.${format}`,
-        async () => {
+      const dest =
+        await filesystem.saveFile(`capture_${captureId.slice(0, 8)}.${format}`, async () => {
           const text = await apiClient.getCaptureTranscriptFile(captureId, format);
           const type = format === 'srt' ? 'application/x-subrip' : 'text/vtt';
           return new Blob([text], { type: `${type};charset=utf-8` });
-        },
-        [
+        }, [
           {
             name: t(format === 'srt' ? 'captures.actions.exportSrt' : 'captures.actions.exportVtt'),
             extensions: [format],
           },
-        ],
-      );
+        ]);
       if (dest) exportToastSuccess(dest);
     } catch (err) {
       exportToastError(err);
@@ -441,7 +471,8 @@ export function CapturesTab() {
     lines.push(`# Capture ${capture.id}`, '');
     lines.push(`- **Source:** ${capture.source}`);
     lines.push(`- **Created:** ${capture.created_at}`);
-    if (capture.duration_ms != null) lines.push(`- **Duration:** ${formatDuration(capture.duration_ms)}`);
+    if (capture.duration_ms != null)
+      lines.push(`- **Duration:** ${formatDuration(capture.duration_ms)}`);
     if (capture.language) lines.push(`- **Language:** ${capture.language}`);
     if (capture.stt_model) lines.push(`- **STT model:** ${capture.stt_model}`);
     if (capture.llm_model) lines.push(`- **LLM model:** ${capture.llm_model}`);
@@ -550,48 +581,48 @@ export function CapturesTab() {
                 </div>
               ) : (
                 filtered.map((capture) => {
-                const isActive = selectedId === capture.id;
-                const refined = !!capture.transcript_refined;
-                return (
-                  <button
-                    type="button"
-                    key={capture.id}
-                    onClick={() => setSelectedId(capture.id)}
-                    className={cn(
-                      'w-full text-left p-3 rounded-lg transition-colors block',
-                      isActive
-                        ? 'bg-muted/70 border border-border'
-                        : 'border border-transparent hover:bg-muted/30',
-                    )}
-                  >
-                    <div className="flex items-center gap-2 mb-1.5">
-                      <span className="text-[11px] text-muted-foreground font-medium">
-                        {formatDate(capture.created_at)}
-                      </span>
-                      <div className="flex-1" />
-                      <span className="text-[10px] text-muted-foreground/70 tabular-nums">
-                        {formatDuration(capture.duration_ms)}
-                      </span>
-                    </div>
-                    <div className="text-[13px] text-foreground/90 line-clamp-2 leading-snug mb-2">
-                      {snippetOf(capture)}
-                    </div>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <SourceBadge source={capture.source} />
-                      {refined && (
-                        <Badge
-                          variant="secondary"
-                          className="h-5 px-1.5 text-[10px] gap-1 font-medium bg-accent/10 text-accent border border-accent/20"
-                        >
-                          <Sparkles className="h-2.5 w-2.5" />
-                          {t('captures.transcript.refined')}
-                        </Badge>
+                  const isActive = selectedId === capture.id;
+                  const refined = !!capture.transcript_refined;
+                  return (
+                    <button
+                      type="button"
+                      key={capture.id}
+                      onClick={() => setSelectedId(capture.id)}
+                      className={cn(
+                        'w-full text-left p-3 rounded-lg transition-colors block',
+                        isActive
+                          ? 'bg-muted/70 border border-border'
+                          : 'border border-transparent hover:bg-muted/30',
                       )}
-                    </div>
-                  </button>
-                );
-              })
-            )}
+                    >
+                      <div className="flex items-center gap-2 mb-1.5">
+                        <span className="text-[11px] text-muted-foreground font-medium">
+                          {formatDate(capture.created_at)}
+                        </span>
+                        <div className="flex-1" />
+                        <span className="text-[10px] text-muted-foreground/70 tabular-nums">
+                          {formatDuration(capture.duration_ms)}
+                        </span>
+                      </div>
+                      <div className="text-[13px] text-foreground/90 line-clamp-2 leading-snug mb-2">
+                        {snippetOf(capture)}
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <SourceBadge source={capture.source} />
+                        {refined && (
+                          <Badge
+                            variant="secondary"
+                            className="h-5 px-1.5 text-[10px] gap-1 font-medium bg-accent/10 text-accent border border-accent/20"
+                          >
+                            <Sparkles className="h-2.5 w-2.5" />
+                            {t('captures.transcript.refined')}
+                          </Badge>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })
+              )}
             </div>
           </ListPaneScroll>
         </ListPane>
@@ -608,7 +639,12 @@ export function CapturesTab() {
               <span className="w-1.5 h-1.5 rounded-full bg-accent" />
               <span>
                 {t('captures.header.modelSummary', {
-                  stt: sttModelFullLabel(sttModel),
+                  stt: sttModelFullLabel(
+                    sttModel,
+                    externalSttRow
+                      ? externalModelDisplayName(externalSttRow)
+                      : t('models.external.fallback'),
+                  ),
                   llm: llmModel,
                 })}
               </span>
@@ -643,7 +679,9 @@ export function CapturesTab() {
                     ) : (
                       <Upload className="h-4 w-4 mr-2" />
                     )}
-                    {session.isUploading ? t('captures.actions.importing') : t('captures.actions.import')}
+                    {session.isUploading
+                      ? t('captures.actions.importing')
+                      : t('captures.actions.import')}
                   </Button>
                 )}
               </>
@@ -820,11 +858,7 @@ export function CapturesTab() {
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
                     {profiles?.map((v) => (
-                      <DropdownMenuItem
-                        key={v.id}
-                        onClick={() => handlePlayAs(v)}
-                        className="py-2"
-                      >
+                      <DropdownMenuItem key={v.id} onClick={() => handlePlayAs(v)} className="py-2">
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-medium truncate">{v.name}</div>
                           <div className="text-[11px] text-muted-foreground truncate">
@@ -944,9 +978,7 @@ export function CapturesTab() {
                     </div>
                   ) : null}
                 </div>
-                <p className="text-sm">
-                  {t('captures.empty.pressShortcut')}
-                </p>
+                <p className="text-sm">{t('captures.empty.pressShortcut')}</p>
               </div>
             ) : (
               <div className="max-w-sm mx-auto text-center space-y-3">
@@ -968,7 +1000,9 @@ export function CapturesTab() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('captures.deleteDialog.title')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('captures.deleteDialog.description')}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {t('captures.deleteDialog.description')}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
@@ -978,7 +1012,9 @@ export function CapturesTab() {
                 disabled={deleteMutation.isPending}
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               >
-                {deleteMutation.isPending ? t('captures.deleteDialog.deleting') : t('common.delete')}
+                {deleteMutation.isPending
+                  ? t('captures.deleteDialog.deleting')
+                  : t('common.delete')}
               </Button>
             </AlertDialogAction>
           </AlertDialogFooter>

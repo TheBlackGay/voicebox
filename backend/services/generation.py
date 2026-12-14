@@ -20,12 +20,12 @@ import asyncio
 import logging
 import time
 import traceback
-from typing import Literal, Optional
+from typing import Literal
 
 from .. import config
-from . import history, profiles
 from ..database import get_db
 from ..utils.tasks import get_task_manager
+from . import history, profiles
 
 
 def release_generation_memory(tts_model) -> None:
@@ -52,14 +52,14 @@ async def run_generation(
     language: str,
     engine: str,
     model_size: str,
-    seed: Optional[int],
+    seed: int | None,
     normalize: bool = False,
-    effects_chain: Optional[list] = None,
-    instruct: Optional[str] = None,
+    effects_chain: list | None = None,
+    instruct: str | None = None,
     mode: Literal["generate", "retry", "regenerate"],
-    max_chunk_chars: Optional[int] = None,
-    crossfade_ms: Optional[int] = None,
-    version_id: Optional[str] = None,
+    max_chunk_chars: int | None = None,
+    crossfade_ms: int | None = None,
+    version_id: str | None = None,
 ) -> None:
     """Execute TTS inference and persist the result.
 
@@ -152,9 +152,7 @@ async def run_generation(
                 db=bg_db,
             )
 
-        _record_generation_time(
-            generation_id, time.monotonic() - started, bg_db, sample_rate=sample_rate
-        )
+        _record_generation_time(generation_id, time.monotonic() - started, bg_db, sample_rate=sample_rate)
         await history.update_generation_status(
             generation_id=generation_id,
             status="completed",
@@ -196,7 +194,7 @@ def is_gpu_out_of_memory(exc: BaseException) -> bool:
     return "out of memory" in message and ("cuda" in message or "gpu" in message or "mps" in message)
 
 
-def describe_generation_error(exc: BaseException, engine: str, model_size: Optional[str]) -> str:
+def describe_generation_error(exc: BaseException, engine: str, model_size: str | None) -> str:
     """Error text stored on a failed generation; GPU OOM gets an actionable hint."""
     if not is_gpu_out_of_memory(exc):
         return str(exc)
@@ -208,9 +206,7 @@ def describe_generation_error(exc: BaseException, engine: str, model_size: Optio
     return f"{hint} ({str(exc).splitlines()[0] if str(exc).strip() else type(exc).__name__})"
 
 
-def _record_generation_time(
-    generation_id: str, seconds: float, db, *, sample_rate: Optional[int] = None
-) -> None:
+def _record_generation_time(generation_id: str, seconds: float, db, *, sample_rate: int | None = None) -> None:
     """Store how long the run took and its sample rate. Both are informational, so failures are only logged."""
     from ..database import Generation as DBGeneration
 
@@ -245,7 +241,7 @@ def _save_generate(
     generation_id: str,
     audio,
     sample_rate: int,
-    effects_chain: Optional[list],
+    effects_chain: list | None,
     save_audio,
     db,
 ) -> str:
@@ -280,10 +276,9 @@ def _save_generate(
         error_msg = validate_effects_chain(effects_chain)
         if error_msg:
             import logging
+
             logging.getLogger(__name__).warning("invalid effects chain, skipping: %s", error_msg)
-            versions_mod.set_default_version(
-                versions_mod.list_versions(generation_id, db)[0].id, db
-            )
+            versions_mod.set_default_version(versions_mod.list_versions(generation_id, db)[0].id, db)
         else:
             processed_audio = apply_effects(audio, sample_rate, effects_chain)
             processed_path = config.get_generations_dir() / f"{generation_id}_processed.wav"
@@ -324,11 +319,11 @@ async def generate_audio_sync(
     language: str,
     engine: str,
     model_size: str,
-    seed: Optional[int] = None,
-    instruct: Optional[str] = None,
+    seed: int | None = None,
+    instruct: str | None = None,
     normalize: bool = True,
-    max_chunk_chars: Optional[int] = None,
-    crossfade_ms: Optional[int] = None,
+    max_chunk_chars: int | None = None,
+    crossfade_ms: int | None = None,
 ) -> bytes:
     """Run a TTS generation synchronously and return the resulting wav bytes.
 
@@ -402,7 +397,7 @@ async def generate_audio_sync(
 def _save_regenerate(
     *,
     generation_id: str,
-    version_id: Optional[str],
+    version_id: str | None,
     audio,
     sample_rate: int,
     save_audio,
@@ -412,9 +407,9 @@ def _save_regenerate(
 
     Returns the audio path.
     """
-    from . import versions as versions_mod
-
     import uuid as _uuid
+
+    from . import versions as versions_mod
 
     suffix = _uuid.uuid4().hex[:8]
     audio_path = config.get_generations_dir() / f"{generation_id}_{suffix}.wav"

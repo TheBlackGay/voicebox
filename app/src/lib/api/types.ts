@@ -122,7 +122,8 @@ export interface GenerationRequest {
     | 'kokoro'
     | 'omnivoice'
     | 'zonos3'
-    | 'cosyvoice3';
+    | 'cosyvoice3'
+    | ExternalEngineId;
   instruct?: string;
   /** When true and the profile has a personality prompt, input text is rewritten in-character before TTS. */
   personality?: boolean;
@@ -190,8 +191,15 @@ export interface HistoryListResponse {
 
 export type WhisperModelSize = 'base' | 'small' | 'medium' | 'large' | 'turbo';
 
-/** Every speech-to-text model id: a Whisper size or Parakeet. */
-export type SttModel = WhisperModelSize | 'parakeet-v3';
+/** An external (remote) TTS model, as ``external:tts:<id>`` in /models/status
+ *  and as the ``engine`` value the generate box sends. */
+export type ExternalEngineId = `external:tts:${number}`;
+
+/** An external (remote) STT model id, as accepted by the capture settings. */
+export type ExternalSttModelId = `external:stt:${number}`;
+
+/** Every speech-to-text model id: a Whisper size, Parakeet, or an external row. */
+export type SttModel = WhisperModelSize | 'parakeet-v3' | ExternalSttModelId;
 
 export type Qwen3ModelSize = '0.6B' | '1.7B' | '4B';
 
@@ -329,6 +337,17 @@ export interface GenerationSettings {
 export type DevicePreference = 'auto' | 'cpu' | 'cuda' | 'xpu' | 'directml' | 'mps' | 'mlx';
 
 export type GenerationSettingsUpdate = Partial<GenerationSettings>;
+
+/** HuggingFace download accelerator settings (mirror endpoint + token),
+ *  persisted server-side in the per-user config file. */
+export interface HfSettings {
+  /** Hub URL used for downloads, e.g. https://hf-mirror.com. Empty = huggingface.co. */
+  endpoint: string;
+  /** Optional HF access token for gated models. */
+  token: string;
+}
+
+export type HfSettingsUpdate = Partial<HfSettings>;
 
 export interface TranscriptionRequest {
   language?: LanguageCode;
@@ -511,6 +530,8 @@ export interface ModelStatus {
   engine?: string;
   available?: boolean;
   unavailable_reason?: string;
+  /** True for external (remote) rows: nothing to download, no progress UI. */
+  remote?: boolean;
 }
 
 export interface HuggingFaceModelInfo {
@@ -531,6 +552,46 @@ export interface HuggingFaceModelInfo {
 
 export interface ModelStatusListResponse {
   models: ModelStatus[];
+}
+
+/** What an external model row can do: text-to-speech, speech-to-text, or LLM. */
+export type ExternalModelCapability = 'tts' | 'stt' | 'llm';
+
+/** One row of GET /external-models. The API key never rides the response —
+ *  only ``api_key_configured`` says whether one is stored server-side. */
+export interface ExternalModel {
+  id: number;
+  capability: ExternalModelCapability;
+  /** Display name; when null the UI falls back to ``model``. */
+  label: string | null;
+  /** OpenAI-compatible base URL, e.g. https://api.openai.com/v1 */
+  base_url: string;
+  /** litellm model string, e.g. openai/gpt-4o-mini-tts */
+  model: string;
+  api_key_configured: boolean;
+  /** TTS only: the voice sent to the external service; null omits the parameter. */
+  voice: string | null;
+  /** At most one default row per capability. */
+  is_default: boolean;
+  created_at: string | null;
+}
+
+/** Body of POST /external-models and PUT /external-models/{id} (partial ok).
+ *  An omitted ``api_key`` keeps the configured key; the raw key is write-only. */
+export interface ExternalModelUpdate {
+  capability?: ExternalModelCapability;
+  label?: string | null;
+  base_url?: string;
+  model?: string;
+  api_key?: string | null;
+  voice?: string | null;
+  is_default?: boolean;
+}
+
+/** Result of POST /external-models/{id}/test. */
+export interface ExternalModelTestResult {
+  ok: boolean;
+  detail: string;
 }
 
 export interface ModelDownloadRequest {
@@ -821,13 +882,7 @@ export type DubProjectStatus =
   | 'done'
   | 'needs_attention'
   | 'interrupted';
-export type DubJobStatus =
-  | 'queued'
-  | 'running'
-  | 'done'
-  | 'failed'
-  | 'cancelled'
-  | 'interrupted';
+export type DubJobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | 'interrupted';
 export type DubTakeState = 'ready' | 'stale' | 'failed' | 'queued' | 'none';
 export type DubFitStatus = 'fits' | 'tight' | 'overflow' | string;
 export type DubLineIssue =

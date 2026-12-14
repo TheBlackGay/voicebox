@@ -31,7 +31,6 @@ from backend.backends import (
 )
 from backend.backends.openai_compat_backend import OpenAICompatLLMBackend
 
-
 ENDPOINT_ENV = "VOICEBOX_TEST_OPENAI_COMPAT_URL"
 MODEL_ENV = "VOICEBOX_TEST_OPENAI_COMPAT_MODEL"
 API_KEY_ENV = "VOICEBOX_TEST_OPENAI_COMPAT_API_KEY"

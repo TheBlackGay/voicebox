@@ -382,6 +382,11 @@ build-tauri:
 build-macos:
     ./scripts/build-macos.sh
 
+# One-click packaging alias — same as `build-macos` / `bun run package`:
+# PyInstaller sidecars + Tauri app + distributable DMG.
+[unix]
+package: build-macos
+
 # Build web app
 [unix]
 build-web:

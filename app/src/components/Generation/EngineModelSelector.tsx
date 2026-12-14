@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { Globe } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -260,6 +261,20 @@ export function EngineModelSelector({
     (opt) => !EXPERIMENTAL_ENGINES.has(opt.engine) || modelsByName.has(opt.modelName),
   );
   const selectableOptions = availableOptions.filter((opt) => !unavailableEngines.has(opt.engine));
+  // External TTS rows mirrored into /models/status (spec §5.2): appended
+  // after the static engines and exempt from the profile-compatibility
+  // filter — external models take their voice from the row config, not the
+  // profile. Value is the row's model_name, ``external:tts:<id>``.
+  const externalOptions = useMemo(
+    () =>
+      (modelStatus?.models ?? [])
+        .filter((m) => m.remote === true && m.model_name.startsWith('external:tts:'))
+        .map((m) => ({
+          value: m.model_name,
+          label: t('models.external.selectorLabel', { name: m.display_name }),
+        })),
+    [modelStatus, t],
+  );
   const smallGpuVramMb = useSmallGpuVramMb();
   const chosenModelSize = useUIStore((state) => state.selectedModelSize);
   const setChosenModelSize = useUIStore((state) => state.setSelectedModelSize);
@@ -307,7 +322,9 @@ export function EngineModelSelector({
     if (size === '1.7B' || size === '0.6B') setChosenModelSize(size);
   }
 
-  const currentEngineAvailable = selectableOptions.some((opt) => opt.value === selectValue);
+  const currentEngineAvailable =
+    selectableOptions.some((opt) => opt.value === selectValue) ||
+    externalOptions.some((opt) => opt.value === selectValue);
   const selectedOption = ENGINE_OPTIONS.find((opt) => opt.value === selectValue);
   const selectedModel = selectedOption ? modelsByName.get(selectedOption.modelName) : undefined;
   // OmniVoice's full label carries its non-commercial warning; shorten it only
@@ -329,7 +346,10 @@ export function EngineModelSelector({
   return (
     <Select value={selectValue} onValueChange={handleSelect}>
       <FormControl>
-        <SelectTrigger className={cn(triggerClass, '[&_[data-vram-hint]]:hidden')} title={getEngineDescription(engine)}>
+        <SelectTrigger
+          className={cn(triggerClass, '[&_[data-vram-hint]]:hidden')}
+          title={getEngineDescription(engine)}
+        >
           {compact && selectedOption && showShortLabel ? (
             <SelectValue>
               <span className="inline-flex min-w-0 items-center gap-1.5">
@@ -381,6 +401,14 @@ export function EngineModelSelector({
             </SelectItem>
           );
         })}
+        {externalOptions.map((opt) => (
+          <SelectItem key={opt.value} value={opt.value} className={itemClass}>
+            <span className="inline-flex items-center gap-1.5">
+              <Globe className="h-3 w-3 shrink-0" />
+              {opt.label}
+            </span>
+          </SelectItem>
+        ))}
       </SelectContent>
     </Select>
   );
@@ -399,6 +427,9 @@ export function isProfileCompatibleWithEngine(
   profile: VoiceProfileResponse,
   engine: string,
 ): boolean {
+  // External TTS rows serve their voice from the row config, so every
+  // profile works with them — they bypass the compatibility filter.
+  if (engine.startsWith('external:')) return true;
   const voiceType = profile.voice_type || 'cloned';
   if (voiceType === 'preset') return profile.preset_engine === engine;
   if (voiceType === 'cloned') return CLONING_ENGINES.has(engine);

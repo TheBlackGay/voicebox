@@ -36,9 +36,7 @@ def client(tmp_path, monkeypatch):
     tone = 0.2 * np.sin(np.linspace(0, 2 * np.pi * 440 * 2, 24000 * 2)).astype(np.float32)
     save_audio(tone, str(tmp_path / "generations" / "gen-1.wav"), 24000)
 
-    engine = create_engine(
-        f"sqlite:///{tmp_path / 'test.db'}", connect_args={"check_same_thread": False}
-    )
+    engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}", connect_args={"check_same_thread": False})
     Base.metadata.create_all(bind=engine)
     session_local = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     session = session_local()

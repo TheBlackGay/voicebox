@@ -58,10 +58,14 @@ def talk(tmp_path, monkeypatch):
     async def transcribe(self, path, language=None, model_size=None, word_timestamps=False):
         from backend.utils.transcript import TimedTranscript, TranscriptSegment
 
-        return TimedTranscript(text="", language="en", segments=[
-            TranscriptSegment(id=0, start=0.2, end=3.0, text="This is the first sentence."),
-            TranscriptSegment(id=1, start=3.2, end=6.0, text="And here is the second one."),
-        ])
+        return TimedTranscript(
+            text="",
+            language="en",
+            segments=[
+                TranscriptSegment(id=0, start=0.2, end=3.0, text="This is the first sentence."),
+                TranscriptSegment(id=1, start=3.2, end=6.0, text="And here is the second one."),
+            ],
+        )
 
     monkeypatch.setattr(dub_helpers.FakeSTT, "transcribe_timed", transcribe)
     return src
@@ -86,11 +90,17 @@ def test_start_refuses_without_consent_or_file(client, tmp_path, monkeypatch):  
 
     err = _error(client, "voicebox_dub_start", {"path": str(talk), "target_languages": ["es"], "consent": False})
     assert err["code"] == "consent_required"
-    err = _error(client, "voicebox_dub_start",
-                 {"path": str(tmp_path / "missing.mp4"), "target_languages": ["es"], "consent": True})
+    err = _error(
+        client,
+        "voicebox_dub_start",
+        {"path": str(tmp_path / "missing.mp4"), "target_languages": ["es"], "consent": True},
+    )
     assert err["code"] == "file_not_found"
-    err = _error(client, "voicebox_dub_start",
-                 {"path": str(talk), "target_languages": ["es"], "consent": True, "voice": "Nobody"})
+    err = _error(
+        client,
+        "voicebox_dub_start",
+        {"path": str(talk), "target_languages": ["es"], "consent": True, "voice": "Nobody"},
+    )
     assert err["code"] == "voice_not_found"
     assert _error(client, "voicebox_dub_status", {"project_id": "nope"})["code"] == "not_found"
     monkeypatch.setattr(dub_tools, "request_is_loopback", lambda: False)
@@ -108,9 +118,17 @@ def test_mcp_flow_returns_a_playable_mp4(client, talk, tmp_path):  # noqa: F811
     db.commit()
     db.close()
 
-    started = _call(client, "voicebox_dub_start", {
-        "path": str(talk), "target_languages": ["es"], "consent": True, "voice": "Me", "auto_generate": True,
-    })
+    started = _call(
+        client,
+        "voicebox_dub_start",
+        {
+            "path": str(talk),
+            "target_languages": ["es"],
+            "consent": True,
+            "voice": "Me",
+            "auto_generate": True,
+        },
+    )
     assert started["expected_stages"][-1] == "mix@es"
     assert started["estimate_seconds"] > 0
     pid = started["project_id"]
@@ -131,18 +149,22 @@ def test_mcp_flow_returns_a_playable_mp4(client, talk, tmp_path):  # noqa: F811
     assert all(line["translation"]["text"] for line in lines)
     srt = _call(client, "voicebox_dub_get_lines", {"project_id": pid, "language": "es", "format": "srt"})["srt"]
     assert srt.startswith("1\n00:00:00")
-    assert _call(client, "voicebox_dub_get_lines", {"project_id": pid, "language": "es", "only_issues": True})[
-        "lines"] == []
+    assert (
+        _call(client, "voicebox_dub_get_lines", {"project_id": pid, "language": "es", "only_issues": True})["lines"]
+        == []
+    )
     assert _error(client, "voicebox_dub_get_lines", {"project_id": pid, "language": "de"})["code"] == "unknown_language"
 
     out = tmp_path / "out" / "talk.es.mp4"
     out.parent.mkdir()
-    exported = _call(client, "voicebox_dub_export",
-                     {"project_id": pid, "format": "mp4", "output_path": str(out)})
+    exported = _call(client, "voicebox_dub_export", {"project_id": pid, "format": "mp4", "output_path": str(out)})
     if exported["status"] != "done":
         deadline = time.monotonic() + 120
-        while (job := _call(client, "voicebox_dub_status", {"project_id": pid, "job_id": exported["job_id"]})[
-                "requested_job"])["status"] != "done":
+        while (
+            job := _call(client, "voicebox_dub_status", {"project_id": pid, "job_id": exported["job_id"]})[
+                "requested_job"
+            ]
+        )["status"] != "done":
             assert job["status"] in ("queued", "running"), job
             assert time.monotonic() < deadline
             time.sleep(0.1)
@@ -156,8 +178,9 @@ def test_mcp_flow_returns_a_playable_mp4(client, talk, tmp_path):  # noqa: F811
     srt_out = _call(client, "voicebox_dub_export", {"project_id": pid, "format": "srt", "language": "ES"})
     assert Path(srt_out["path"]).read_text(encoding="utf-8").startswith("1\n")
     assert srt_out["path"] in [e["path"] for e in _call(client, "voicebox_dub_status", {"project_id": pid})["exports"]]
-    err = _error(client, "voicebox_dub_get_lines", {"project_id": pid, "language": "es", "format": "srt",
-                                                    "only_issues": True})
+    err = _error(
+        client, "voicebox_dub_get_lines", {"project_id": pid, "language": "es", "format": "srt", "only_issues": True}
+    )
     assert err["code"] == "invalid_request"
 
 

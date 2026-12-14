@@ -38,12 +38,37 @@ CONTEXT_LINES = 3
 SHORTEN_FACTOR = 0.9
 
 LANGUAGE_NAMES = {
-    "ar": "Arabic", "cs": "Czech", "da": "Danish", "de": "German", "el": "Greek", "en": "English",
-    "es": "Spanish", "fi": "Finnish", "fr": "French", "he": "Hebrew", "hi": "Hindi", "hu": "Hungarian",
-    "id": "Indonesian", "it": "Italian", "ja": "Japanese", "ko": "Korean", "ms": "Malay", "nl": "Dutch",
-    "no": "Norwegian", "pl": "Polish", "pt": "Portuguese", "pt-BR": "Brazilian Portuguese", "ro": "Romanian",
-    "ru": "Russian", "sv": "Swedish", "sw": "Swahili", "th": "Thai", "tr": "Turkish", "uk": "Ukrainian",
-    "vi": "Vietnamese", "zh": "Chinese (Simplified)",
+    "ar": "Arabic",
+    "cs": "Czech",
+    "da": "Danish",
+    "de": "German",
+    "el": "Greek",
+    "en": "English",
+    "es": "Spanish",
+    "fi": "Finnish",
+    "fr": "French",
+    "he": "Hebrew",
+    "hi": "Hindi",
+    "hu": "Hungarian",
+    "id": "Indonesian",
+    "it": "Italian",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "ms": "Malay",
+    "nl": "Dutch",
+    "no": "Norwegian",
+    "pl": "Polish",
+    "pt": "Portuguese",
+    "pt-BR": "Brazilian Portuguese",
+    "ro": "Romanian",
+    "ru": "Russian",
+    "sv": "Swedish",
+    "sw": "Swahili",
+    "th": "Thai",
+    "tr": "Turkish",
+    "uk": "Ukrainian",
+    "vi": "Vietnamese",
+    "zh": "Chinese (Simplified)",
 }
 
 BUILTIN_SIZES = ("4B", "1.7B", "0.6B")
@@ -126,17 +151,19 @@ def builtin_sizes(backend) -> list[dict]:
             downloaded = bool(backend and backend._is_model_cached(size))
         except Exception:
             downloaded = False
-        sizes.append({"size": size, "model": f"qwen3-{size.lower()}", "downloaded": downloaded, "size_mb": mb.get(size)})
+        sizes.append(
+            {"size": size, "model": f"qwen3-{size.lower()}", "downloaded": downloaded, "size_mb": mb.get(size)}
+        )
     return sizes
 
 
 async def _resolve_backend(project: DubProject):
     """(backend, origin, model_size) for this project, or a StageError with an install action."""
     from ...backends import get_llm_backend, load_llm_model
-    from ...backends.openai_compat_backend import OpenAICompatLLMBackend
+    from ...backends.external_backend import ExternalLLMBackend
 
     backend = get_llm_backend()
-    if isinstance(backend, OpenAICompatLLMBackend):
+    if isinstance(backend, ExternalLLMBackend):
         return backend, "llm", None
     size = builtin_size(projects.options_of(project))
     if not await asyncio.to_thread(backend._is_model_cached, size):
@@ -250,7 +277,7 @@ def parse_entries(text: str) -> dict[str, dict]:
             elif char == "}":
                 depth -= 1
                 if depth == 0:
-                    candidates.append(text[start:index + 1])
+                    candidates.append(text[start : index + 1])
                     break
         start = text.find("{", start + 1) if not candidates else -1
     for blob in candidates:
@@ -304,7 +331,8 @@ _SCRIPT_RANGES = {
     "ja": [(0x3040, 0x30FF), (0x4E00, 0x9FFF)],
     "zh": [(0x4E00, 0x9FFF)],
     "ko": [(0xAC00, 0xD7AF), (0x1100, 0x11FF)],
-    "ru": [(0x0400, 0x04FF)], "uk": [(0x0400, 0x04FF)],
+    "ru": [(0x0400, 0x04FF)],
+    "uk": [(0x0400, 0x04FF)],
     "el": [(0x0370, 0x03FF)],
     "ar": [(0x0600, 0x06FF)],
     "he": [(0x0590, 0x05FF)],
@@ -352,8 +380,15 @@ def line_budgets(db: Session, project: DubProject, language: str) -> dict[str, i
     }
 
 
-async def _ask(backend, size, system: str, payload: dict, expected: set[str], max_tokens: int,
-               sources: dict[str, str] | None = None) -> dict[str, str]:
+async def _ask(
+    backend,
+    size,
+    system: str,
+    payload: dict,
+    expected: set[str],
+    max_tokens: int,
+    sources: dict[str, str] | None = None,
+) -> dict[str, str]:
     """Answers for ``expected`` ids; with ``sources``, answers whose echo doesn't match are dropped."""
     prompt = json.dumps(payload, ensure_ascii=False)
     reply = await backend.generate(prompt, system=system, max_tokens=max_tokens, temperature=0.3, model_size=size)
@@ -364,8 +399,9 @@ async def _ask(backend, size, system: str, payload: dict, expected: set[str], ma
         if sources is not None and len(expected) > 1:
             neighbours = [text for other, text in sources.items() if other != key]
             if not echo_matches(entry["src"], sources.get(key, ""), neighbours):
-                logger.info("Reply for %s echoed %r, which doesn't prove it's that line; asking again alone",
-                            key, entry["src"])
+                logger.info(
+                    "Reply for %s echoed %r, which doesn't prove it's that line; asking again alone", key, entry["src"]
+                )
                 continue
         answers[key] = entry["text"]
     return answers
@@ -411,13 +447,16 @@ async def translate_lines(
     db.commit()
 
     ordered = sorted(lines, key=lambda line: index_of[line.id])
-    batches = [ordered[i:i + BATCH_SIZE] for i in range(0, len(ordered), BATCH_SIZE)]
+    batches = [ordered[i : i + BATCH_SIZE] for i in range(0, len(ordered), BATCH_SIZE)]
     done = failed = skipped = 0
     errors: list[str] = []
     for number, batch in enumerate(batches):
         if ctx is not None:
-            await ctx.progress(number / max(len(batches), 1), f"{'Shortening' if shorten else 'Translating'} "
-                               f"{number * BATCH_SIZE + 1}–{number * BATCH_SIZE + len(batch)} of {len(ordered)}")  # noqa: RUF001
+            await ctx.progress(
+                number / max(len(batches), 1),
+                f"{'Shortening' if shorten else 'Translating'} "
+                f"{number * BATCH_SIZE + 1}–{number * BATCH_SIZE + len(batch)} of {len(ordered)}",
+            )  # noqa: RUF001
         ids = {line.id: f"L{index_of[line.id] + 1}" for line in batch}
         back = {v: k for k, v in ids.items()}
         if shorten:
@@ -425,17 +464,23 @@ async def translate_lines(
             pairs, keep = glossary_for(project, language)
             payload = {
                 "language": language_name(language),
-                "lines": [{"id": ids[line.id], "text": rows[line.id].text, "chars": len(rows[line.id].text),
-                           "max_chars": limits[line.id]}
-                          for line in batch],
+                "lines": [
+                    {
+                        "id": ids[line.id],
+                        "text": rows[line.id].text,
+                        "chars": len(rows[line.id].text),
+                        "max_chars": limits[line.id],
+                    }
+                    for line in batch
+                ],
                 **({"glossary": pairs} if pairs else {}),
                 **({"keep": keep} if keep else {}),
             }
             system = SHORTEN_PROMPT
         else:
             first, last = index_of[batch[0].id], index_of[batch[-1].id]
-            before = all_lines[max(first - CONTEXT_LINES, 0):first]
-            after = all_lines[last + 1:last + 1 + CONTEXT_LINES]
+            before = all_lines[max(first - CONTEXT_LINES, 0) : first]
+            after = all_lines[last + 1 : last + 1 + CONTEXT_LINES]
             payload = build_payload(project, language, batch, before, after, ids, budgets, names)
             system = SYSTEM_PROMPT
         expected = set(back)
@@ -505,8 +550,11 @@ async def translate_lines(
                     row.status = "failed"
                 if ids[line.id] in line_errors:
                     errors.append(line_errors[ids[line.id]])
-                row.error = line_errors.get(ids[line.id]) or ("The model didn't return a shorter version of this line." if shorten
-                                      else "The model's reply didn't include this line, or didn't line up with it.")
+                row.error = line_errors.get(ids[line.id]) or (
+                    "The model didn't return a shorter version of this line."
+                    if shorten
+                    else "The model's reply didn't include this line, or didn't line up with it."
+                )
                 failed += 1
         db.commit()
         if ctx is not None:
@@ -521,8 +569,9 @@ async def translate_lines(
     return {"done": done, "failed": failed, "skipped": skipped, "origin": origin}
 
 
-def lines_to_translate(db: Session, project: DubProject, language: str, line_ids: list[str] | None,
-                       overwrite: bool = False) -> list[DubLine]:
+def lines_to_translate(
+    db: Session, project: DubProject, language: str, line_ids: list[str] | None, overwrite: bool = False
+) -> list[DubLine]:
     lines = projects.lines_of(db, project.id)
     translations = projects.translations_of(db, project.id, language)
     chosen = []
@@ -545,7 +594,9 @@ def lines_to_translate(db: Session, project: DubProject, language: str, line_ids
 async def run_translate(ctx: JobContext) -> None:
     project = ctx.project()
     language = ctx.language
-    lines = lines_to_translate(ctx.db, project, language, ctx.params.get("line_ids"), ctx.params.get("overwrite", False))
+    lines = lines_to_translate(
+        ctx.db, project, language, ctx.params.get("line_ids"), ctx.params.get("overwrite", False)
+    )
     if not lines:
         await ctx.progress(1.0)
         return
@@ -563,7 +614,8 @@ async def run_shorten(ctx: JobContext) -> None:
     wanted = set(ctx.params.get("line_ids") or [])
     translations = projects.translations_of(ctx.db, project.id, language)
     lines = [
-        line for line in projects.lines_of(ctx.db, project.id)
+        line
+        for line in projects.lines_of(ctx.db, project.id)
         if line.id in wanted and not line.locked and translations.get(line.id) and translations[line.id].text
     ]
     if lines:
@@ -601,8 +653,11 @@ def match_cues(spans: list[tuple[float, float]], cues: list[tuple[float, float]]
         while k >= 0 and reach[k] > cue_start:
             start, end = spans[order[k]]
             overlap = min(end, cue_end) - max(start, cue_start)
-            if overlap > 0 and (overlap / cue_len >= 0.5 or overlap / max(end - start, 0.001) >= 0.5) \
-                    and (overlap > best_overlap or (overlap == best_overlap and order[k] < best)):
+            if (
+                overlap > 0
+                and (overlap / cue_len >= 0.5 or overlap / max(end - start, 0.001) >= 0.5)
+                and (overlap > best_overlap or (overlap == best_overlap and order[k] < best))
+            ):
                 best, best_overlap = order[k], overlap
             k -= 1
         owners.append(best)
@@ -646,23 +701,29 @@ def plan_paste(db: Session, project: DubProject, language: str, text: str) -> di
             shape = "plain"
             for line, row in zip(lines, rows, strict=False):
                 mapping[line.id] = row.strip()
-            unmatched = [row.strip() for row in rows[len(lines):]]
+            unmatched = [row.strip() for row in rows[len(lines) :]]
     preview = []
     for line in lines:
         current = translations.get(line.id)
-        preview.append({
-            "line_id": line.id,
-            "position": line.position,
-            "source_text": line.source_text,
-            "before": current.text if current else "",
-            "after": mapping.get(line.id),
-            "matched": line.id in mapping,
-            "locked": bool(line.locked),
-            "applies": line.id in mapping and not line.locked,
-        })
-    return {"shape": shape, "rows": preview, "unmatched": unmatched,
-            "matched": sum(1 for row in preview if row["matched"]),
-            "applies": sum(1 for row in preview if row["applies"])}
+        preview.append(
+            {
+                "line_id": line.id,
+                "position": line.position,
+                "source_text": line.source_text,
+                "before": current.text if current else "",
+                "after": mapping.get(line.id),
+                "matched": line.id in mapping,
+                "locked": bool(line.locked),
+                "applies": line.id in mapping and not line.locked,
+            }
+        )
+    return {
+        "shape": shape,
+        "rows": preview,
+        "unmatched": unmatched,
+        "matched": sum(1 for row in preview if row["matched"]),
+        "applies": sum(1 for row in preview if row["applies"]),
+    }
 
 
 def apply_paste(db: Session, project: DubProject, language: str, text: str, origin: str = "paste") -> dict:

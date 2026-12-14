@@ -18,7 +18,7 @@ the first-run wizard) rely on it, so add fields rather than change them.
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -39,7 +39,8 @@ def config_is_downloaded(cfg) -> bool:
     from ..backends.base import ANY_WEIGHT_EXTENSIONS, is_model_cached
 
     return all(
-        is_model_cached(repo, weight_extensions=ANY_WEIGHT_EXTENSIONS) for repo in (cfg.hf_repo_id, *cfg.aux_hf_repo_ids)
+        is_model_cached(repo, weight_extensions=ANY_WEIGHT_EXTENSIONS)
+        for repo in (cfg.hf_repo_id, *cfg.aux_hf_repo_ids)
     )
 
 
@@ -49,7 +50,7 @@ def _download_task(model_name: str):
     return next((t for t in get_task_manager().get_active_downloads() if t.model_name == model_name), None)
 
 
-def _progress_percent(model_name: str) -> Optional[float]:
+def _progress_percent(model_name: str) -> float | None:
     from ..utils.progress import get_progress_manager
 
     info = get_progress_manager().get_progress(model_name) or {}
@@ -61,13 +62,13 @@ def _progress_percent(model_name: str) -> Optional[float]:
     return None
 
 
-def _size_text(size_mb: Optional[int]) -> str:
+def _size_text(size_mb: int | None) -> str:
     if not size_mb:
         return ""
     return f" ({size_mb / 1024:.1f} GB)" if size_mb >= 1024 else f" ({size_mb} MB)"
 
 
-def model_capability(capability: str, cfg, *, loading: Optional[set[str]] = None) -> dict[str, Any]:
+def model_capability(capability: str, cfg, *, loading: set[str] | None = None) -> dict[str, Any]:
     """Readiness of one capability backed by the local model ``cfg``."""
     from ..backends import engine_unavailable_reason
     from ..backends.base import model_load_error, models_loading
@@ -135,6 +136,28 @@ def model_capability(capability: str, cfg, *, loading: Optional[set[str]] = None
     return entry
 
 
+def _external_capability(capability: str, model_id: str) -> dict[str, Any]:
+    """Ready state for a shell model: the remote endpoint owns everything."""
+    from .external_models import get_row as get_external_row
+
+    capability_id = "tts" if capability == "speech" else "stt"
+    row = get_external_row(int(model_id.rsplit(":", 1)[-1])) if capability_id else None
+    gone = row is None
+    return {
+        "id": capability,
+        "label": CAPABILITY_LABELS[capability],
+        "state": "needs_setup" if gone else "ready",
+        "engine": model_id,
+        "model_name": model_id,
+        "display_name": row.display_name if row else model_id,
+        "size_mb": None,
+        "progress": None,
+        "remote": True,
+        "reason": f"External model '{model_id}' no longer exists." if gone else None,
+        "fix": "choose_another" if gone else None,
+    }
+
+
 def _unknown_model(capability: str, model_name: str) -> dict[str, Any]:
     label = CAPABILITY_LABELS[capability]
     return {
@@ -152,11 +175,10 @@ def _unknown_model(capability: str, model_name: str) -> dict[str, Any]:
     }
 
 
-def get_readiness(db: Session, speech_model: Optional[str] = None) -> dict[str, Any]:
+def get_readiness(db: Session, speech_model: str | None = None) -> dict[str, Any]:
     from ..backends import get_llm_model_configs, get_model_config, get_stt_model_configs
     from ..backends.base import models_loading
-    from . import accelerator
-    from . import settings as settings_service
+    from . import accelerator, settings as settings_service
 
     loading = models_loading()
     capabilities: list[dict[str, Any]] = []
@@ -164,15 +186,22 @@ def get_readiness(db: Session, speech_model: Optional[str] = None) -> dict[str, 
     speech_name = speech_model or DEFAULT_SPEECH_MODEL
     speech_cfg = get_model_config(speech_name)
     non_speech = {c.model_name for c in (*get_stt_model_configs(), *get_llm_model_configs())}
-    if speech_cfg is None or speech_name in non_speech:
+    if speech_name.startswith("external:tts:"):
+        capabilities.append(_external_capability("speech", speech_name))
+    elif speech_cfg is None or speech_name in non_speech:
         capabilities.append(_unknown_model("speech", speech_name))
     else:
         capabilities.append(model_capability("speech", speech_cfg, loading=loading))
 
     capture = settings_service.get_capture_settings(db)
-    stt_cfg = next((c for c in get_stt_model_configs() if c.model_size == capture.stt_model), None)
+    external_stt = capture.stt_model.startswith("external:stt:")
+    stt_cfg = (
+        None if external_stt else next((c for c in get_stt_model_configs() if c.model_size == capture.stt_model), None)
+    )
     for capability in ("dictation", "transcription"):
-        if stt_cfg is None:
+        if external_stt:
+            capabilities.append(_external_capability(capability, capture.stt_model))
+        elif stt_cfg is None:
             capabilities.append(_unknown_model(capability, f"whisper-{capture.stt_model}"))
         else:
             capabilities.append(model_capability(capability, stt_cfg, loading=loading))
@@ -214,7 +243,7 @@ def get_readiness(db: Session, speech_model: Optional[str] = None) -> dict[str, 
     }
 
 
-def require_speech_model_downloaded(engine: str, model_size: Optional[str]) -> None:
+def require_speech_model_downloaded(engine: str, model_size: str | None) -> None:
     """Raise 409 if the TTS model for ``engine``/``model_size`` isn't on disk.
 
     Used by /generate when the caller opts out of download-on-generate, so a

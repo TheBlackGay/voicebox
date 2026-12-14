@@ -2,11 +2,11 @@
 PyTorch backend implementation for TTS and STT.
 """
 
-from typing import Optional, List, Tuple
 import asyncio
 import logging
-import torch
+
 import numpy as np
+import torch
 
 logger = logging.getLogger(__name__)
 
@@ -14,18 +14,18 @@ WHISPER_SAMPLE_RATE = 16000
 # Whisper encodes one 30s window per pass; longer audio needs sequential long-form decoding.
 WHISPER_WINDOW_SAMPLES = 30 * WHISPER_SAMPLE_RATE
 
-from . import TTSBackend, STTBackend, LANGUAGE_CODE_TO_NAME, WHISPER_HF_REPOS
+from ..utils.audio import load_audio
+from ..utils.cache import cache_voice_prompt, get_cache_key, get_cached_voice_prompt
+from ..utils.transcript import TimedTranscript, normalize_segments, whisper_language
+from . import LANGUAGE_CODE_TO_NAME, WHISPER_HF_REPOS
 from .base import (
-    is_model_cached,
-    get_torch_device,
-    empty_device_cache,
-    manual_seed,
     combine_voice_prompts as _combine_voice_prompts,
+    empty_device_cache,
+    get_torch_device,
+    is_model_cached,
+    manual_seed,
     model_load_progress,
 )
-from ..utils.cache import get_cache_key, get_cached_voice_prompt, cache_voice_prompt
-from ..utils.audio import load_audio
-from ..utils.transcript import TimedTranscript, normalize_segments, whisper_language
 
 
 class PyTorchTTSBackend:
@@ -68,7 +68,7 @@ class PyTorchTTSBackend:
     def _is_model_cached(self, model_size: str) -> bool:
         return is_model_cached(self._get_model_path(model_size))
 
-    async def load_model_async(self, model_size: Optional[str] = None):
+    async def load_model_async(self, model_size: str | None = None):
         """
         Lazy load the TTS model with automatic downloading from HuggingFace Hub.
 
@@ -110,6 +110,7 @@ class PyTorchTTSBackend:
             # .hf-cache/hub and .hf-cache/transformers, causing speech_tokenizer
             # and preprocessor_config.json to fail to resolve during load.
             from huggingface_hub import constants as hf_constants
+
             tts_cache_dir = hf_constants.HF_HUB_CACHE
 
             if self.device == "cpu":
@@ -147,7 +148,7 @@ class PyTorchTTSBackend:
         audio_path: str,
         reference_text: str,
         use_cache: bool = True,
-    ) -> Tuple[dict, bool]:
+    ) -> tuple[dict, bool]:
         """
         Create voice prompt from reference audio.
 
@@ -172,7 +173,7 @@ class PyTorchTTSBackend:
                     # For PyTorch backend, the dict should contain tensors, not file paths
                     # So we can safely return it
                     return cached_prompt, True
-                elif isinstance(cached_prompt, torch.Tensor):
+                if isinstance(cached_prompt, torch.Tensor):
                     # Legacy cache format - convert to dict
                     # This shouldn't happen in practice, but handle it
                     return {"prompt": cached_prompt}, True
@@ -201,9 +202,9 @@ class PyTorchTTSBackend:
 
     async def combine_voice_prompts(
         self,
-        audio_paths: List[str],
-        reference_texts: List[str],
-    ) -> Tuple[np.ndarray, str]:
+        audio_paths: list[str],
+        reference_texts: list[str],
+    ) -> tuple[np.ndarray, str]:
         return await _combine_voice_prompts(audio_paths, reference_texts)
 
     async def generate(
@@ -211,9 +212,9 @@ class PyTorchTTSBackend:
         text: str,
         voice_prompt: dict,
         language: str = "en",
-        seed: Optional[int] = None,
-        instruct: Optional[str] = None,
-    ) -> Tuple[np.ndarray, int]:
+        seed: int | None = None,
+        instruct: str | None = None,
+    ) -> tuple[np.ndarray, int]:
         """
         Generate audio from text using voice prompt.
 
@@ -274,7 +275,7 @@ class PyTorchSTTBackend:
         hf_repo = WHISPER_HF_REPOS.get(model_size, f"openai/whisper-{model_size}")
         return is_model_cached(hf_repo)
 
-    async def load_model_async(self, model_size: Optional[str] = None):
+    async def load_model_async(self, model_size: str | None = None):
         """
         Lazy load the Whisper model.
 
@@ -300,7 +301,7 @@ class PyTorchSTTBackend:
         self.device = self._get_device()
 
         with model_load_progress(progress_model_name, is_cached):
-            from transformers import WhisperProcessor, WhisperForConditionalGeneration
+            from transformers import WhisperForConditionalGeneration, WhisperProcessor
 
             model_name = WHISPER_HF_REPOS.get(model_size, f"openai/whisper-{model_size}")
             logger.info("Loading Whisper model %s on %s...", model_size, self.device)
@@ -324,7 +325,7 @@ class PyTorchSTTBackend:
 
             logger.info("Whisper model unloaded")
 
-    def _prepare_inputs(self, audio_path: str, language: Optional[str]):
+    def _prepare_inputs(self, audio_path: str, language: str | None):
         """Load audio and build Whisper's features and generate() kwargs.
 
         Returns ``(input_features, generate_kwargs, duration_seconds, is_long_form)``.
@@ -349,9 +350,7 @@ class PyTorchSTTBackend:
         # is forced.
         is_long_form = len(audio) > WHISPER_WINDOW_SAMPLES
         processor_kwargs = (
-            {"truncation": False, "padding": "longest", "return_attention_mask": True}
-            if is_long_form
-            else {}
+            {"truncation": False, "padding": "longest", "return_attention_mask": True} if is_long_form else {}
         )
         inputs = self.processor(
             audio,
@@ -386,8 +385,8 @@ class PyTorchSTTBackend:
     async def transcribe(
         self,
         audio_path: str,
-        language: Optional[str] = None,
-        model_size: Optional[str] = None,
+        language: str | None = None,
+        model_size: str | None = None,
     ) -> str:
         """
         Transcribe audio to text.
@@ -423,8 +422,8 @@ class PyTorchSTTBackend:
     async def transcribe_timed(
         self,
         audio_path: str,
-        language: Optional[str] = None,
-        model_size: Optional[str] = None,
+        language: str | None = None,
+        model_size: str | None = None,
         word_timestamps: bool = False,
     ) -> TimedTranscript:
         """Transcribe with segment times, and word times when ``word_timestamps`` is set.
@@ -505,7 +504,7 @@ class PyTorchSTTBackend:
         return await asyncio.to_thread(_transcribe_sync)
 
 
-def _whisper_language_name(code: str) -> Optional[str]:
+def _whisper_language_name(code: str) -> str | None:
     try:
         from transformers.models.whisper.tokenization_whisper import LANGUAGES
     except ImportError:
@@ -513,7 +512,7 @@ def _whisper_language_name(code: str) -> Optional[str]:
     return LANGUAGES.get(code)
 
 
-def _language_from_tokens(tokenizer, token_ids: List[int]) -> Optional[str]:
+def _language_from_tokens(tokenizer, token_ids: list[int]) -> str | None:
     """The ``<|xx|>`` language token Whisper wrote in its prompt, as an ISO code."""
     for token in tokenizer.convert_ids_to_tokens(token_ids[:4]):
         if token and token.startswith("<|") and token.endswith("|>"):
@@ -525,11 +524,11 @@ def _language_from_tokens(tokenizer, token_ids: List[int]) -> Optional[str]:
 
 def _words_from_tokens(
     tokenizer,
-    tokens: List[int],
-    token_times: List[float],
+    tokens: list[int],
+    token_times: list[float],
     segment_end: float,
-    language_name: Optional[str],
-) -> List[dict]:
+    language_name: str | None,
+) -> list[dict]:
     """Group a segment's tokens into words and time each word.
 
     ``token_times[i]`` is when token ``i`` starts; a word ends where the token

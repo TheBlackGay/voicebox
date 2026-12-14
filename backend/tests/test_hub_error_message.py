@@ -75,9 +75,8 @@ def test_other_errors_are_unchanged():
 
 def test_model_load_progress_reports_and_raises_the_cause():
     exc = _hub_failure(TimeoutError("read timed out"))
-    with pytest.raises(OSError) as raised:
-        with model_load_progress("hub-error-test-model", is_cached=False):
-            raise exc
+    with pytest.raises(OSError) as raised, model_load_progress("hub-error-test-model", is_cached=False):
+        raise exc
 
     assert raised.value.__cause__ is exc
     assert str(raised.value).endswith("Cause: TimeoutError: read timed out")

@@ -7,20 +7,18 @@ Wraps the LuxTTS (ZipVoice) model for zero-shot voice cloning.
 
 import asyncio
 import logging
-from typing import Optional, Tuple
 
 import numpy as np
 
-from . import TTSBackend
+from ..utils.cache import cache_voice_prompt, get_cache_key, get_cached_voice_prompt
 from .base import (
-    is_model_cached,
-    get_torch_device,
-    empty_device_cache,
-    manual_seed,
     combine_voice_prompts as _combine_voice_prompts,
+    empty_device_cache,
+    get_torch_device,
+    is_model_cached,
+    manual_seed,
     model_load_progress,
 )
-from ..utils.cache import get_cache_key, get_cached_voice_prompt, cache_voice_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -39,10 +37,7 @@ def _prompt_on_device(voice_prompt: dict, device: str) -> dict:
     """
     import torch  # lazy: heavy import
 
-    return {
-        key: value.to(device) if isinstance(value, torch.Tensor) else value
-        for key, value in voice_prompt.items()
-    }
+    return {key: value.to(device) if isinstance(value, torch.Tensor) else value for key, value in voice_prompt.items()}
 
 
 class LuxTTSBackend:
@@ -124,7 +119,7 @@ class LuxTTSBackend:
         audio_path: str,
         reference_text: str,
         use_cache: bool = True,
-    ) -> Tuple[dict, bool]:
+    ) -> tuple[dict, bool]:
         """
         Create voice prompt from reference audio.
 
@@ -164,9 +159,9 @@ class LuxTTSBackend:
         text: str,
         voice_prompt: dict,
         language: str = "en",
-        seed: Optional[int] = None,
-        instruct: Optional[str] = None,
-    ) -> Tuple[np.ndarray, int]:
+        seed: int | None = None,
+        instruct: str | None = None,
+    ) -> tuple[np.ndarray, int]:
         """
         Generate audio from text using LuxTTS.
 
@@ -205,9 +200,7 @@ class LuxTTSBackend:
                     # padding error (#1046).
                     if "Kernel size can't be greater than actual input size" not in str(e):
                         raise
-                    raise ValueError(
-                        "Text is too short for LuxTTS. Try a longer sentence or another engine."
-                    ) from e
+                    raise ValueError("Text is too short for LuxTTS. Try a longer sentence or another engine.") from e
 
                 # LuxTTS returns a tensor (may be on GPU/MPS), move to CPU first
                 audio = wav.detach().cpu().numpy().squeeze()

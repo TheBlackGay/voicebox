@@ -25,7 +25,6 @@ from ..backends import load_llm_model
 from . import llm as llm_service
 from .refinement import collapse_repetitive_artifacts
 
-
 # Shared rules block embedded in every mode-specific system prompt. Kept
 # short because small LLMs (0.6B) degrade when the system prompt is long,
 # and because the per-mode instructions downstream carry the specifics.
@@ -53,13 +52,7 @@ class PersonalityResult:
 
 
 def _build_system_prompt(personality: str, task: str) -> str:
-    return (
-        _CHARACTER_FRAMING
-        + "\n\nCharacter description:\n"
-        + personality.strip()
-        + "\n\n"
-        + task
-    )
+    return _CHARACTER_FRAMING + "\n\nCharacter description:\n" + personality.strip() + "\n\n" + task
 
 
 def _require_personality(personality: str | None) -> str:

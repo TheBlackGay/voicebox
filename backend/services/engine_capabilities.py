@@ -7,7 +7,7 @@ sets one anyway, so no control is ever dropped silently on the server.
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 # Paralinguistic tags the app offers in the composer's tag menu. An engine
 # that doesn't perform a tag reads "[laugh]" out as text.
@@ -91,6 +91,35 @@ def build_engine_capabilities() -> list[dict[str, Any]]:
                 "unavailable_reason": engine_unavailable_reason(engine),
             }
         )
+
+    # Shell models: one capability entry per configured external TTS row so
+    # the engine picker can offer them. Voice comes from the row config and
+    # there are no local weights, preset voices, or instruct styles.
+    from ..services.external_models import all_rows
+
+    for row in all_rows():
+        if row.capability != "tts":
+            continue
+        engine_id = f"external:tts:{row.id}"
+        engines.append(
+            {
+                "engine": engine_id,
+                "display_name": f"External · {row.display_name}",
+                "models": [
+                    {
+                        "model_name": engine_id,
+                        "display_name": row.display_name,
+                        "model_size": None,
+                        "languages": [],
+                    }
+                ],
+                "instruct": False,
+                "instruct_style": None,
+                "paralinguistic_tags": [],
+                "voice_types": [],
+                "unavailable_reason": None,
+            }
+        )
     return engines
 
 
@@ -103,9 +132,9 @@ def _engine_names(engines: list[str]) -> str:
 def check_generation_controls(
     *,
     engine: str,
-    model_size: Optional[str],
+    model_size: str | None,
     language: str,
-    instruct: Optional[str],
+    instruct: str | None,
     personality: bool,
     profile,
 ) -> None:
@@ -132,9 +161,7 @@ def check_generation_controls(
         sized = [c for c in models if c.model_size == model_size] if len(models) > 1 else models
         languages = sized[0].languages if sized else models[0].languages
         if language not in languages:
-            raise ValueError(
-                f"{name} can't speak language '{language}'. Choose one of: {', '.join(languages)}."
-            )
+            raise ValueError(f"{name} can't speak language '{language}'. Choose one of: {', '.join(languages)}.")
 
     if personality and not (getattr(profile, "personality", None) or "").strip():
         raise ValueError(

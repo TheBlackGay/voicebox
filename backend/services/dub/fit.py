@@ -57,8 +57,9 @@ def trim_silence(audio: np.ndarray, sr: int, threshold_db: float = SILENCE_DB) -
     return audio[start:end]
 
 
-def shorten_pauses(audio: np.ndarray, sr: int, max_pause: float = MAX_PAUSE_SECONDS,
-                   threshold_db: float = PAUSE_DB) -> np.ndarray:
+def shorten_pauses(
+    audio: np.ndarray, sr: int, max_pause: float = MAX_PAUSE_SECONDS, threshold_db: float = PAUSE_DB
+) -> np.ndarray:
     """Cut each inner pause longer than ``max_pause`` down to ``max_pause``, crossfading the joins."""
     frame = max(int(0.01 * sr), 1)
     n = len(audio) // frame
@@ -86,7 +87,7 @@ def shorten_pauses(audio: np.ndarray, sr: int, max_pause: float = MAX_PAUSE_SECO
             head = audio[cursor:cut_from].copy()
             tail_start = cut_to
             ramp = np.linspace(1.0, 0.0, fade, dtype=audio.dtype)
-            head[-fade:] = head[-fade:] * ramp + audio[tail_start - fade:tail_start] * ramp[::-1]
+            head[-fade:] = head[-fade:] * ramp + audio[tail_start - fade : tail_start] * ramp[::-1]
             pieces.append(head)
             cursor = tail_start
         i = j
@@ -171,9 +172,32 @@ def _atempo(audio: np.ndarray, sr: int, factor: float) -> np.ndarray:
     from ...utils.ffmpeg import tool_env
     from ...utils.media import require
 
-    cmd = [require(), "-hide_banner", "-loglevel", "error", "-f", "f32le", "-ar", str(sr), "-ac", "1", "-i", "-",
-           "-filter:a", f"atempo={factor:.4f}", "-f", "f32le", "-ar", str(sr), "-ac", "1", "-"]
-    result = subprocess.run(cmd, input=audio.astype(np.float32).tobytes(), capture_output=True, check=True, env=tool_env())
+    cmd = [
+        require(),
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-f",
+        "f32le",
+        "-ar",
+        str(sr),
+        "-ac",
+        "1",
+        "-i",
+        "-",
+        "-filter:a",
+        f"atempo={factor:.4f}",
+        "-f",
+        "f32le",
+        "-ar",
+        str(sr),
+        "-ac",
+        "1",
+        "-",
+    ]
+    result = subprocess.run(
+        cmd, input=audio.astype(np.float32).tobytes(), capture_output=True, check=True, env=tool_env()
+    )
     return np.frombuffer(result.stdout, dtype=np.float32).copy()
 
 

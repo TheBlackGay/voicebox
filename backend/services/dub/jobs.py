@@ -297,11 +297,7 @@ def active_jobs(db: Session, project_id: str | None = None) -> list[DubJob]:
 
 def latest_jobs(db: Session, project_id: str, limit: int = 20) -> list[DubJob]:
     return (
-        db.query(DubJob)
-        .filter(DubJob.project_id == project_id)
-        .order_by(DubJob.created_at.desc())
-        .limit(limit)
-        .all()
+        db.query(DubJob).filter(DubJob.project_id == project_id).order_by(DubJob.created_at.desc()).limit(limit).all()
     )
 
 

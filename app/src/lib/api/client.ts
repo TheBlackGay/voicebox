@@ -17,53 +17,6 @@ import type {
   CloudStatus,
   CudaStatus,
   DesignStartingPoint,
-  EffectConfig,
-  EffectPresetCreate,
-  EffectPresetResponse,
-  EngineCapabilities,
-  GenerationExportFormat,
-  GenerationRequest,
-  GenerationResponse,
-  GenerationSettings,
-  GenerationSettingsUpdate,
-  GenerationVersionResponse,
-  HealthResponse,
-  HistoryListResponse,
-  HistoryQuery,
-  HistoryResponse,
-  MCPClientBinding,
-  MCPClientBindingListResponse,
-  MCPClientBindingUpsert,
-  ModelDownloadRequest,
-  ModelStatusListResponse,
-  ReadinessResponse,
-  PresetVoice,
-  PersonalityTextResponse,
-  ProfileSampleResponse,
-  RocmStatus,
-  SetupCheck,
-  SetupCompleteRequest,
-  SetupStatus,
-  SetupTierId,
-  StoryCreate,
-  StoryDetailResponse,
-  StoryItemBatchUpdate,
-  StoryItemCreate,
-  StoryExportFormat,
-  StoryItemDetail,
-  StoryItemMove,
-  StoryItemReorder,
-  StoryItemSplit,
-  StoryItemTrim,
-  StoryItemVersionUpdate,
-  StoryItemVolumeUpdate,
-  StoryResponse,
-  TranscriptFileFormat,
-  TranscriptionResponse,
-  VoiceDescriptionReading,
-  VoiceProfileCreate,
-  VoiceProfileResponse,
-  SttModel,
   DubCapabilities,
   DubExportRecord,
   DubExportRequest,
@@ -79,6 +32,58 @@ import type {
   DubProject,
   DubProjectCreate,
   DubProjectDetail,
+  EffectConfig,
+  EffectPresetCreate,
+  EffectPresetResponse,
+  EngineCapabilities,
+  ExternalModel,
+  ExternalModelTestResult,
+  ExternalModelUpdate,
+  GenerationExportFormat,
+  GenerationRequest,
+  GenerationResponse,
+  GenerationSettings,
+  GenerationSettingsUpdate,
+  GenerationVersionResponse,
+  HealthResponse,
+  HfSettings,
+  HfSettingsUpdate,
+  HistoryListResponse,
+  HistoryQuery,
+  HistoryResponse,
+  MCPClientBinding,
+  MCPClientBindingListResponse,
+  MCPClientBindingUpsert,
+  ModelDownloadRequest,
+  ModelStatusListResponse,
+  PersonalityTextResponse,
+  PresetVoice,
+  ProfileSampleResponse,
+  ReadinessResponse,
+  RocmStatus,
+  SetupCheck,
+  SetupCompleteRequest,
+  SetupStatus,
+  SetupTierId,
+  StoryCreate,
+  StoryDetailResponse,
+  StoryExportFormat,
+  StoryItemBatchUpdate,
+  StoryItemCreate,
+  StoryItemDetail,
+  StoryItemMove,
+  StoryItemReorder,
+  StoryItemSplit,
+  StoryItemTrim,
+  StoryItemVersionUpdate,
+  StoryItemVolumeUpdate,
+  StoryResponse,
+  SttModel,
+  TranscriptFileFormat,
+  TranscriptionResponse,
+  VoiceDescriptionReading,
+  VoiceProfileCreate,
+  VoiceProfileResponse,
 } from './types';
 
 function formatErrorDetail(detail: unknown, fallback: string): string {
@@ -605,6 +610,19 @@ class ApiClient {
     });
   }
 
+  // HuggingFace download accelerator (Settings → General): mirror endpoint
+  // and token, persisted in the backend's per-user config file.
+  async getHfSettings(): Promise<HfSettings> {
+    return this.request<HfSettings>('/settings/huggingface');
+  }
+
+  async updateHfSettings(patch: HfSettingsUpdate): Promise<HfSettings> {
+    return this.request<HfSettings>('/settings/huggingface', {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    });
+  }
+
   // MCP bindings — per-MCP-client voice/engine/personality mapping.
   async listMCPBindings(): Promise<MCPClientBindingListResponse> {
     return this.request<MCPClientBindingListResponse>('/mcp/bindings');
@@ -685,6 +703,37 @@ class ApiClient {
     return this.request<{ message: string }>('/models/download/cancel', {
       method: 'POST',
       body: JSON.stringify({ model_name: modelName } as ModelDownloadRequest),
+    });
+  }
+
+  // External Models — OpenAI-compatible remote rows (TTS / STT / LLM).
+  async listExternalModels(): Promise<ExternalModel[]> {
+    return this.request<ExternalModel[]>('/external-models');
+  }
+
+  async createExternalModel(data: ExternalModelUpdate): Promise<ExternalModel> {
+    return this.request<ExternalModel>('/external-models', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateExternalModel(id: number, data: ExternalModelUpdate): Promise<ExternalModel> {
+    return this.request<ExternalModel>(`/external-models/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteExternalModel(id: number): Promise<{ deleted: boolean }> {
+    return this.request<{ deleted: boolean }>(`/external-models/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async testExternalModel(id: number): Promise<ExternalModelTestResult> {
+    return this.request<ExternalModelTestResult>(`/external-models/${id}/test`, {
+      method: 'POST',
     });
   }
 

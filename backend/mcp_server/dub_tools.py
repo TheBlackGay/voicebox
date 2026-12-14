@@ -75,20 +75,26 @@ def _readiness(project: DubProject | None = None) -> list[dict[str, str]]:
 
     problems = []
     if not media.available():
-        problems.append({"problem": "ffmpeg_missing", "fix": "Install ffmpeg or reinstall Voicebox; the app bundles it."})
+        problems.append(
+            {"problem": "ffmpeg_missing", "fix": "Install ffmpeg or reinstall Voicebox; the app bundles it."}
+        )
     if not _whisper_status()["ready"]:
-        problems.append({
-            "problem": "speech_recognition_missing",
-            "fix": 'Download a Whisper model in Voicebox → Models, or POST /models/download {"model_name": "whisper-turbo"}.',
-        })
+        problems.append(
+            {
+                "problem": "speech_recognition_missing",
+                "fix": 'Download a Whisper model in Voicebox → Models, or POST /models/download {"model_name": "whisper-turbo"}.',
+            }
+        )
     separation = dub_models.status(dub_models.SEPARATOR_STANDARD)
     wants_bed = project is None or (project.options or {}).get("background", "separate") == "separate"
     if wants_bed and not separation["installed"]:
-        problems.append({
-            "problem": "separation_missing",
-            "fix": f"Background separation isn't installed, so the dub uses voice-over (the original ducked). "
-            f"Install it in Voicebox → Models → Dubbing, or POST /dub/models/{dub_models.SEPARATOR_STANDARD}/install.",
-        })
+        problems.append(
+            {
+                "problem": "separation_missing",
+                "fix": f"Background separation isn't installed, so the dub uses voice-over (the original ducked). "
+                f"Install it in Voicebox → Models → Dubbing, or POST /dub/models/{dub_models.SEPARATOR_STANDARD}/install.",
+            }
+        )
     llm = translate.llm_status()
     if llm.get("notice"):
         problems.append({"problem": "llm_builtin", "fix": llm["notice"]})
@@ -135,16 +141,18 @@ def _status_payload(db: Session, project: DubProject, job_id: str | None = None)
             "issue_count": summary["issue_count"],
             "mixed": summary["mixed"],
         }
-    records = (db.query(DubExport).filter(DubExport.project_id == project.id)
-               .order_by(DubExport.created_at.desc()).all())
+    records = db.query(DubExport).filter(DubExport.project_id == project.id).order_by(DubExport.created_at.desc()).all()
     exports = [{"path": r.path, "format": r.format, "languages": r.languages, "job_id": r.job_id} for r in records]
     asked = None
     if job_id is not None:
         found = db.get(DubJob, job_id)
         if found is None or found.project_id != project.id:
             raise tool_error(f"No job {job_id} in this project.", code="not_found", param="job_id")
-        asked = {k: v for k, v in jobs.job_payload(found).items()
-                 if k in ("id", "kind", "status", "language", "message", "error", "error_code", "result")}
+        asked = {
+            k: v
+            for k, v in jobs.job_payload(found).items()
+            if k in ("id", "kind", "status", "language", "message", "error", "error_code", "result")
+        }
     return {
         "project_id": project.id,
         "name": project.name,
@@ -152,7 +160,9 @@ def _status_payload(db: Session, project: DubProject, job_id: str | None = None)
         "stage": job["stage"] if job else None,
         "stage_label": job["stage_label"] if job else None,
         "progress": job["progress"] if job else None,
-        "job": {k: job[k] for k in ("id", "kind", "status", "language", "message", "error", "error_code")} if job else None,
+        "job": {k: job[k] for k in ("id", "kind", "status", "language", "message", "error", "error_code")}
+        if job
+        else None,
         "line_count": payload["line_count"],
         "languages": languages,
         "issues_count": sum(lang["issue_count"] for lang in languages.values()),
@@ -179,7 +189,7 @@ def register_dub_tools(mcp: FastMCP) -> None:
         description=(
             "Start dubbing a local video or audio file into one or more languages. "
             "`path` is an absolute path on this machine (loopback callers only). "
-            "`voice` is \"clone\" (clone the main speaker from the video) or a voice profile name. "
+            '`voice` is "clone" (clone the main speaker from the video) or a voice profile name. '
             "`consent` must be true: it records that you may clone the voice in the video. "
             "With `auto_generate` the whole pipeline runs (transcribe, translate, voice, fit, mix); "
             "otherwise it stops after analysis so the lines can be reviewed. "
@@ -218,7 +228,10 @@ def register_dub_tools(mcp: FastMCP) -> None:
 
         db = next(get_db())
         try:
-            options: dict[str, Any] = {"background": "separate" if keep_background else "voice_only", "speakers": speakers}
+            options: dict[str, Any] = {
+                "background": "separate" if keep_background else "voice_only",
+                "speakers": speakers,
+            }
             if voice.strip().lower() != "clone":
                 profile = resolve_profile(voice, None, db)
                 if profile is None:
@@ -272,7 +285,7 @@ def register_dub_tools(mcp: FastMCP) -> None:
             "State of a dub project: the stage running now and its progress, each language's "
             "translation, takes and issues, readiness problems with a fix hint, and every exported file. "
             "Pass the `job_id` voicebox_dub_export returned to get that job as `requested_job`; its file is "
-            "ready when that job's status is \"done\"; keep polling only while it is \"queued\" or \"running\"."
+            'ready when that job\'s status is "done"; keep polling only while it is "queued" or "running".'
         ),
     )
     async def voicebox_dub_status(project_id: str, job_id: str | None = None) -> dict[str, Any]:
@@ -282,7 +295,7 @@ def register_dub_tools(mcp: FastMCP) -> None:
         name="voicebox_dub_get_lines",
         description=(
             "The project's lines: timing, source text and, for `language`, the translation, take and fit "
-            "state with any issues. `format` \"srt\" returns subtitles instead. "
+            'state with any issues. `format` "srt" returns subtitles instead. '
             "`only_issues` keeps the lines that need attention (JSON only)."
         ),
     )
@@ -297,15 +310,21 @@ def register_dub_tools(mcp: FastMCP) -> None:
         from ..services.dub.projects import ProjectError
 
         if format == "srt" and only_issues:
-            raise tool_error("`only_issues` works with format \"json\"; SRT always covers every line.",
-                             code="invalid_request", param="only_issues")
+            raise tool_error(
+                '`only_issues` works with format "json"; SRT always covers every line.',
+                code="invalid_request",
+                param="only_issues",
+            )
         db = next(get_db())
         try:
             project = _project(db, project_id)
             lang = _language(project, language) if language is not None else None
             if format == "srt":
                 try:
-                    return {"language": lang, "srt": render_text(db, project, lang, "srt", "target" if lang else "source")}
+                    return {
+                        "language": lang,
+                        "srt": render_text(db, project, lang, "srt", "target" if lang else "source"),
+                    }
                 except ProjectError as exc:
                     raise _err(exc) from exc
             return {"language": lang, "lines": projects.lines_payload(db, project, lang, only_issues=only_issues)}
@@ -315,8 +334,8 @@ def register_dub_tools(mcp: FastMCP) -> None:
     @mcp.tool(
         name="voicebox_dub_export",
         description=(
-            "Export a dub: \"mp4\" (video copied unchanged, the dub as the default language-tagged track), "
-            "\"wav\", \"srt\", \"vtt\" or \"txt\". `output_path` is an absolute file or folder "
+            'Export a dub: "mp4" (video copied unchanged, the dub as the default language-tagged track), '
+            '"wav", "srt", "vtt" or "txt". `output_path` is an absolute file or folder '
             "(refused if the file exists unless `overwrite`); by default it goes to the project's export folder. "
             "Returns the file path; an MP4/WAV still rendering returns its job to poll with voicebox_dub_status."
         ),
@@ -334,8 +353,9 @@ def register_dub_tools(mcp: FastMCP) -> None:
 
         if output_path is not None:
             if not request_is_loopback():
-                raise tool_error("`output_path` is only available to loopback callers.", code="path_not_allowed",
-                                 param="output_path")
+                raise tool_error(
+                    "`output_path` is only available to loopback callers.", code="path_not_allowed", param="output_path"
+                )
             if not Path(output_path).expanduser().is_absolute():
                 raise tool_error("`output_path` must be absolute.", code="invalid_path", param="output_path")
             output_path = str(Path(output_path).expanduser())
@@ -347,12 +367,19 @@ def register_dub_tools(mcp: FastMCP) -> None:
         finally:
             db.close()
         if format in dub_export.TEXT_FORMATS:
+
             def write_text() -> DubExport:
                 worker_db = db_session.SessionLocal()
                 try:
                     return dub_export.export_text(
-                        worker_db, _project(worker_db, project_id), language=lang, fmt=format, text="target",
-                        speaker_prefix=False, output_path=output_path, overwrite=overwrite,
+                        worker_db,
+                        _project(worker_db, project_id),
+                        language=lang,
+                        fmt=format,
+                        text="target",
+                        speaker_prefix=False,
+                        output_path=output_path,
+                        overwrite=overwrite,
                     )
                 finally:
                     worker_db.close()
@@ -371,9 +398,16 @@ def register_dub_tools(mcp: FastMCP) -> None:
                 dest = dub_export.resolve_destination(project, lang, format, output_path, overwrite)
             except ProjectError as exc:
                 raise _err(exc) from exc
-            params = {"language": lang, "format": format, "output_path": output_path, "overwrite": overwrite,
-                      "include_original": include_original, "original_only": False, "skip_missing": False,
-                      "path": str(dest)}
+            params = {
+                "language": lang,
+                "format": format,
+                "output_path": output_path,
+                "overwrite": overwrite,
+                "include_original": include_original,
+                "original_only": False,
+                "skip_missing": False,
+                "path": str(dest),
+            }
             job_id = jobs.submit(db, project.id, "export", ["fit", "export"], language=lang, params=params).id
         finally:
             db.close()
@@ -394,9 +428,13 @@ def register_dub_tools(mcp: FastMCP) -> None:
             if job["status"] in ("failed", "cancelled", "interrupted"):
                 raise tool_error(job["error"] or f"Export {job['status']}.", code=job["error_code"] or "export_failed")
             if loop.time() >= deadline:
-                return {"status": job["status"], "path": str(dest), "job_id": job_id,
-                        "hint": "Still rendering. Call voicebox_dub_status with this job_id while requested_job.status "
-                                "is \"queued\" or \"running\". \"done\" means the file is ready; for any other status read "
-                                "requested_job.error and check the path before retrying, since a late cancel can "
-                                "land after the file was written."}
+                return {
+                    "status": job["status"],
+                    "path": str(dest),
+                    "job_id": job_id,
+                    "hint": "Still rendering. Call voicebox_dub_status with this job_id while requested_job.status "
+                    'is "queued" or "running". "done" means the file is ready; for any other status read '
+                    "requested_job.error and check the path before retrying, since a late cancel can "
+                    "land after the file was written.",
+                }
             await asyncio.sleep(0.5)

@@ -1153,6 +1153,22 @@
       "showLabels": {
         "title": "显示标签",
         "description": "加宽侧边栏以显示每个页面的名称。"
+      },
+      "huggingface": {
+        "title": "HuggingFace",
+        "description": "通过镜像端点和访问令牌加速 HuggingFace 模型下载，保存在用户配置文件中。",
+        "endpoint": {
+          "title": "端点 (Endpoint)",
+          "description": "下载使用的 Hub 地址，例如 https://hf-mirror.com。留空则使用 https://huggingface.co。"
+        },
+        "token": {
+          "title": "访问令牌 (Token)",
+          "description": "可选的 HuggingFace Token，用于访问受限模型及提升速率限制。"
+        },
+        "updatedTitle": "HuggingFace 设置已保存",
+        "updatedDescription": "新的下载将使用 {{endpoint}}。",
+        "failedTitle": "保存失败",
+        "failedDescription": "服务器没有接受 HuggingFace 设置。"
       }
     },
     "generation": {
@@ -1510,6 +1526,55 @@
   "models": {
     "title": "模型",
     "subtitle": "下载和管理用于语音生成和转录的 AI 模型",
+    "external": {
+      "title": "外部模型",
+      "addButton": "添加外部模型",
+      "empty": "还没有外部模型。添加一个 OpenAI 兼容端点，它就会以普通模型条目的形态出现。",
+      "addTitle": "添加外部模型",
+      "editTitle": "编辑外部模型",
+      "dialogDescription": "接入一个 OpenAI 兼容端点；它会作为普通模型条目出现在软件里。",
+      "selectorLabel": "外部 · {{name}}",
+      "fallback": "外部模型",
+      "defaultBadge": "默认",
+      "test": "测试",
+      "setDefault": "设默认",
+      "capability": {
+        "tts": "语音生成",
+        "stt": "语音转录",
+        "llm": "语言模型"
+      },
+      "field": {
+        "capability": "能力",
+        "label": "名称",
+        "baseUrl": "Base URL",
+        "model": "模型",
+        "apiKey": "API Key",
+        "voice": "Voice",
+        "isDefault": "该能力的默认模型"
+      },
+      "placeholder": {
+        "label": "例如 OpenAI TTS",
+        "apiKey": "sk-…",
+        "apiKeyConfigured": "已配置 · 留空保持不变",
+        "voice": "例如 alloy"
+      },
+      "validation": {
+        "baseUrl": "请输入 Base URL",
+        "model": "请输入模型"
+      },
+      "deleteDialog": {
+        "title": "删除外部模型",
+        "description": "删除 {{name}}？只移除条目本身，端点不受影响。"
+      },
+      "toast": {
+        "created": "外部模型已添加",
+        "updated": "外部模型已更新",
+        "deleted": "外部模型已删除",
+        "defaultSet": "已设为默认",
+        "saveFailed": "保存失败",
+        "deleteFailed": "删除失败"
+      }
+    },
     "defaultName": "模型",
     "unknownSize": "未知大小",
     "sections": {
@@ -1574,12 +1639,6 @@
     "migrate": {
       "title": "移动模型中",
       "offline": "模型迁移期间服务器处于离线状态。"
-    },
-    "downloadHelp": {
-      "title": "下载加速配置（HuggingFace）",
-      "body": "模型默认优先从 HuggingFace 下载。如果下载慢或连不上，请创建 ~/.voicebox/config.json 并填入下面的配置，然后重启应用。",
-      "cli": "也可以手动在终端里下载（需要先导出同样的变量）：",
-      "fallback": "当 HuggingFace 无法连通时，会自动回退到 ModelScope（modelscope.cn）下载。"
     },
     "toast": {
       "downloadFailed": "下载失败",

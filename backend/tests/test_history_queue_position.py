@@ -56,11 +56,7 @@ def queue_positions(monkeypatch):
 
 
 def test_history_list_fills_queue_position(db, queue_positions):
-    result = asyncio.run(
-        history_routes.list_history(
-            profile_id=None, search=None, limit=50, offset=0, db=db
-        )
-    )
+    result = asyncio.run(history_routes.list_history(profile_id=None, search=None, limit=50, offset=0, db=db))
 
     by_id = {item.id: item.queue_position for item in result.items}
     assert by_id == {"gen-running": 0, "gen-waiting": 1, "gen-done": None}

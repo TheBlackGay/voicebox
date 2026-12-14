@@ -17,16 +17,15 @@ Languages supported: zh, en, ja, ko, de, fr, ru, pt, es, it
 
 import asyncio
 import logging
-from typing import Optional
 
 import numpy as np
 import torch
 
-from . import TTSBackend, LANGUAGE_CODE_TO_NAME
+from . import LANGUAGE_CODE_TO_NAME
 from .base import (
-    is_model_cached,
-    get_torch_device,
     combine_voice_prompts as _combine_voice_prompts,
+    get_torch_device,
+    is_model_cached,
     model_load_progress,
 )
 
@@ -51,7 +50,7 @@ class QwenVoiceDesignBackend:
         self.model = None
         self.model_size = model_size
         self.device = self._get_device()
-        self._current_model_size: Optional[str] = None
+        self._current_model_size: str | None = None
         # Without this, two concurrent generations can both see model is None
         # and each load the 3.5 GB checkpoint. Same pattern as the Chatterbox
         # and TADA backends.
@@ -68,11 +67,11 @@ class QwenVoiceDesignBackend:
             raise ValueError(f"Unknown model size: {model_size}")
         return QWEN_VD_HF_REPOS[model_size]
 
-    def _is_model_cached(self, model_size: Optional[str] = None) -> bool:
+    def _is_model_cached(self, model_size: str | None = None) -> bool:
         size = model_size or self.model_size
         return is_model_cached(self._get_model_path(size))
 
-    async def load_model_async(self, model_size: Optional[str] = None) -> None:
+    async def load_model_async(self, model_size: str | None = None) -> None:
         if model_size is None:
             model_size = self.model_size
 
@@ -106,8 +105,7 @@ class QwenVoiceDesignBackend:
             # something readable instead of an AttributeError mid-generation.
             if not hasattr(Qwen3TTSModel, "generate_voice_design"):
                 raise RuntimeError(
-                    "The installed qwen-tts is too old for VoiceDesign. "
-                    "Upgrade with: pip install -U 'qwen-tts>=0.1.1'"
+                    "The installed qwen-tts is too old for VoiceDesign. Upgrade with: pip install -U 'qwen-tts>=0.1.1'"
                 )
 
             model_path = self._get_model_path(model_size)
@@ -172,8 +170,8 @@ class QwenVoiceDesignBackend:
         text: str,
         voice_prompt: dict,
         language: str = "en",
-        seed: Optional[int] = None,
-        instruct: Optional[str] = None,
+        seed: int | None = None,
+        instruct: str | None = None,
     ) -> tuple[np.ndarray, int]:
         """
         Generate audio using Qwen VoiceDesign.

@@ -69,6 +69,9 @@ const ENGINE_DISPLAY_NAMES: Record<string, string> = {
 };
 
 export function formatEngineName(engine?: string, modelSize?: string): string {
+  // An external row carries a synthetic engine id (`external:tts:<id>`); the
+  // history response doesn't include the row's label, so show a generic name.
+  if (engine?.startsWith('external:')) return 'External';
   const name = ENGINE_DISPLAY_NAMES[engine ?? 'qwen'] ?? engine ?? 'Qwen';
   if (engine === 'qwen' && modelSize) {
     return `${name} ${modelSize}`;

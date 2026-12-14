@@ -14,7 +14,6 @@ built-in Qwen3 backend.
 """
 
 import logging
-from typing import Optional
 
 import httpx
 
@@ -33,7 +32,7 @@ class OpenAICompatLLMBackend:
         self,
         endpoint: str,
         model: str,
-        api_key: Optional[str] = None,
+        api_key: str | None = None,
         timeout: float = DEFAULT_REQUEST_TIMEOUT_SECONDS,
     ):
         """Configure the backend for a specific remote endpoint.
@@ -72,7 +71,7 @@ class OpenAICompatLLMBackend:
         """
         return True
 
-    async def load_model(self, model_size: Optional[str] = None) -> None:  # noqa: ARG002
+    async def load_model(self, model_size: str | None = None) -> None:
         """No-op — remote endpoint holds the model."""
         return
 
@@ -83,11 +82,11 @@ class OpenAICompatLLMBackend:
     async def generate(
         self,
         prompt: str,
-        system: Optional[str] = None,
+        system: str | None = None,
         max_tokens: int = DEFAULT_LLM_MAX_TOKENS,
         temperature: float = DEFAULT_LLM_TEMPERATURE,
-        model_size: Optional[str] = None,  # noqa: ARG002 — kept for protocol parity
-        examples: Optional[list[tuple[str, str]]] = None,
+        model_size: str | None = None,
+        examples: list[tuple[str, str]] | None = None,
     ) -> str:
         """Post one non-streaming chat completion and return the assistant text.
 
@@ -158,8 +157,8 @@ class OpenAICompatLLMBackend:
 
 def _build_messages(
     prompt: str,
-    system: Optional[str],
-    examples: Optional[list[tuple[str, str]]],
+    system: str | None,
+    examples: list[tuple[str, str]] | None,
 ) -> list[dict]:
     """Assemble the ``messages`` array for a chat completion request.
 
@@ -208,7 +207,5 @@ def _extract_content(data: dict, url: str) -> str:
         # personality are text-only paths, so surface a clear error instead
         # of tripping ``AttributeError`` on ``.strip()`` and burying the
         # shape mismatch.
-        raise ValueError(
-            f"Unexpected content type {type(content).__name__} in response from {url}: {data!r}"
-        )
+        raise ValueError(f"Unexpected content type {type(content).__name__} in response from {url}: {data!r}")
     return content.strip()

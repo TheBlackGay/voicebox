@@ -85,9 +85,8 @@ async def health():
 def _collect_health() -> models.HealthResponse:
     from huggingface_hub import constants as hf_constants
 
-    from ..services import accelerator
-
     from ..backends import get_existing_tts_backend
+    from ..services import accelerator
 
     tts_model = get_existing_tts_backend()
     backend_type = get_backend_type()

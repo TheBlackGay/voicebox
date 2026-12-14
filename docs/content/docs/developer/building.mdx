@@ -17,6 +17,7 @@ just build          # Build everything (server + Tauri)
 just build-server   # Build Python server binary only
 just build-tauri    # Build Tauri app only
 just build-macos    # Build a distributable macOS DMG (see below)
+just package        # One-click alias for build-macos (= bun run package)
 ```
 
 ## Server Binary Build
@@ -136,6 +137,8 @@ it builds the Python sidecar, bundles the Tauri app, and produces the DMG:
 ```bash
 ./scripts/build-macos.sh
 # or: just build-macos
+# or: just package   (one-click alias)
+# or: bun run package
 ```
 
 **Output:**

@@ -1111,6 +1111,22 @@
       "showLabels": {
         "title": "Hiện nhãn",
         "description": "Mở rộng thanh bên để hiện tên từng trang."
+      },
+      "huggingface": {
+        "title": "HuggingFace",
+        "description": "Tăng tốc tải mô hình từ HuggingFace với điểm cuối mirror và token truy cập. Được lưu trong tệp cấu hình người dùng.",
+        "endpoint": {
+          "title": "Điểm cuối",
+          "description": "URL Hub dùng để tải, ví dụ https://hf-mirror.com. Để trống để dùng https://huggingface.co."
+        },
+        "token": {
+          "title": "Token truy cập",
+          "description": "Token HuggingFace tùy chọn cho các mô hình hạn chế và giới hạn tốc độ cao hơn."
+        },
+        "updatedTitle": "Đã lưu cài đặt HuggingFace",
+        "updatedDescription": "Lần tải mới sẽ dùng {{endpoint}}.",
+        "failedTitle": "Lưu thất bại",
+        "failedDescription": "Máy chủ không chấp nhận cài đặt HuggingFace."
       }
     },
     "generation": {
@@ -1510,6 +1526,55 @@
   "models": {
     "title": "Mô hình",
     "subtitle": "Tải về và quản lý các mô hình AI dùng để tạo giọng nói và chép lời",
+    "external": {
+      "title": "Mô hình ngoài",
+      "addButton": "Thêm mô hình ngoài",
+      "empty": "Chưa có mô hình ngoài. Thêm một endpoint tương thích OpenAI — nó sẽ xuất hiện như một mục mô hình bình thường.",
+      "addTitle": "Thêm mô hình ngoài",
+      "editTitle": "Sửa mô hình ngoài",
+      "dialogDescription": "Kết nối một endpoint tương thích OpenAI; nó sẽ xuất hiện như một mục mô hình bình thường.",
+      "selectorLabel": "Ngoài · {{name}}",
+      "fallback": "Mô hình ngoài",
+      "defaultBadge": "Mặc định",
+      "test": "Kiểm tra",
+      "setDefault": "Đặt làm mặc định",
+      "capability": {
+        "tts": "Tổng hợp giọng nói",
+        "stt": "Chuyển giọng nói thành văn bản",
+        "llm": "Mô hình ngôn ngữ"
+      },
+      "field": {
+        "capability": "Khả năng",
+        "label": "Tên",
+        "baseUrl": "Base URL",
+        "model": "Mô hình",
+        "apiKey": "Khóa API",
+        "voice": "Giọng",
+        "isDefault": "Mặc định cho khả năng này"
+      },
+      "placeholder": {
+        "label": "vd: OpenAI TTS",
+        "apiKey": "sk-…",
+        "apiKeyConfigured": "Đã cấu hình · để trống để giữ nguyên",
+        "voice": "vd: alloy"
+      },
+      "validation": {
+        "baseUrl": "Base URL là bắt buộc",
+        "model": "Mô hình là bắt buộc"
+      },
+      "deleteDialog": {
+        "title": "Xóa mô hình ngoài",
+        "description": "Xóa {{name}}? Chỉ mục này bị xóa — endpoint không bị ảnh hưởng."
+      },
+      "toast": {
+        "created": "Đã thêm mô hình ngoài",
+        "updated": "Đã cập nhật mô hình ngoài",
+        "deleted": "Đã xóa mô hình ngoài",
+        "defaultSet": "Đã đặt làm mặc định",
+        "saveFailed": "Lưu thất bại",
+        "deleteFailed": "Xóa thất bại"
+      }
+    },
     "defaultName": "Mô hình",
     "unknownSize": "Không rõ dung lượng",
     "sections": {

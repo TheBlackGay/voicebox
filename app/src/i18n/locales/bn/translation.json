@@ -1112,6 +1112,22 @@
       "showLabels": {
         "title": "লেবেল দেখান",
         "description": "প্রতিটি পেজের নাম দেখাতে সাইডবার চওড়া করে।"
+      },
+      "huggingface": {
+        "title": "HuggingFace",
+        "description": "মিরর এন্ডপয়েন্ট ও অ্যাক্সেস টোকেন দিয়ে HuggingFace থেকে মডেল ডাউনলোড দ্রুত করুন। ব্যবহারকারী কনফিগ ফাইলে সংরক্ষিত হয়।",
+        "endpoint": {
+          "title": "এন্ডপয়েন্ট",
+          "description": "ডাউনলোডে ব্যবহৃত Hub URL, যেমন https://hf-mirror.com। খালি রাখলে https://huggingface.co ব্যবহৃত হবে।"
+        },
+        "token": {
+          "title": "অ্যাক্সেস টোকেন",
+          "description": "সীমিত মডেল ও উচ্চতর রেট লিমিটের জন্য ঐচ্ছিক HuggingFace টোকেন।"
+        },
+        "updatedTitle": "HuggingFace সেটিংস সংরক্ষিত হয়েছে",
+        "updatedDescription": "নতুন ডাউনলোডে {{endpoint}} ব্যবহৃত হবে।",
+        "failedTitle": "সংরক্ষণ ব্যর্থ",
+        "failedDescription": "সার্ভার HuggingFace সেটিংস গ্রহণ করেনি।"
       }
     },
     "generation": {
@@ -1511,6 +1527,55 @@
   "models": {
     "title": "মডেল",
     "subtitle": "কণ্ঠস্বর জেনারেশন এবং ট্রান্সক্রিপশনের জন্য AI মডেল ডাউনলোড এবং পরিচালনা করুন",
+    "external": {
+      "title": "বাহ্যিক মডেল",
+      "addButton": "বাহ্যিক মডেল যোগ করুন",
+      "empty": "এখনো কোনো বাহ্যিক মডেল নেই। OpenAI-সামঞ্জস্যপূর্ণ একটি এন্ডপয়েন্ট যোগ করুন — সেটি সাধারণ মডেল এন্ট্রি হিসেবে দেখাবে।",
+      "addTitle": "বাহ্যিক মডেল যোগ করুন",
+      "editTitle": "বাহ্যিক মডেল সম্পাদনা",
+      "dialogDescription": "OpenAI-সামঞ্জস্যপূর্ণ একটি এন্ডপয়েন্ট যুক্ত করুন; এটি সাধারণ মডেল এন্ট্রি হিসেবে দেখাবে।",
+      "selectorLabel": "বাহ্যিক · {{name}}",
+      "fallback": "বাহ্যিক মডেল",
+      "defaultBadge": "ডিফল্ট",
+      "test": "পরীক্ষা",
+      "setDefault": "ডিফল্ট করুন",
+      "capability": {
+        "tts": "ধ্বনি তৈরি",
+        "stt": "ধ্বনি থেকে লেখা",
+        "llm": "ভাষা মডেল"
+      },
+      "field": {
+        "capability": "সামর্থ্য",
+        "label": "নাম",
+        "baseUrl": "বেস URL",
+        "model": "মডেল",
+        "apiKey": "API কী",
+        "voice": "ভয়েস",
+        "isDefault": "এই সামর্থ্যের ডিফল্ট"
+      },
+      "placeholder": {
+        "label": "যেমন OpenAI TTS",
+        "apiKey": "sk-…",
+        "apiKeyConfigured": "কনফিগার করা · রাখতে খালি রাখুন",
+        "voice": "যেমন alloy"
+      },
+      "validation": {
+        "baseUrl": "বেস URL আবশ্যক",
+        "model": "মডেল আবশ্যক"
+      },
+      "deleteDialog": {
+        "title": "বাহ্যিক মডেল মুছুন",
+        "description": "{{name}} মুছে ফেলবেন? শুধু এন্ট্রিটি সরে যাবে — এন্ডপয়েন্ট অপরিবর্তিত থাকবে।"
+      },
+      "toast": {
+        "created": "বাহ্যিক মডেল যোগ হয়েছে",
+        "updated": "বাহ্যিক মডেল হালনাগাদ হয়েছে",
+        "deleted": "বাহ্যিক মডেল মুছে গেছে",
+        "defaultSet": "ডিফল্ট করা হয়েছে",
+        "saveFailed": "সংরক্ষণ ব্যর্থ",
+        "deleteFailed": "মুছে ফেলা ব্যর্থ"
+      }
+    },
     "defaultName": "মডেল",
     "unknownSize": "অজানা আকার",
     "sections": {

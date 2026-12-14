@@ -73,9 +73,7 @@ async def run_prepare(ctx: JobContext) -> None:
 
     if info.has_video:
         if store.artifact_valid(project, "thumbnail", fp) is None:
-            thumb = await asyncio.to_thread(
-                media.thumbnail, src, folder / "thumbnail.jpg", min(1.0, info.duration / 3)
-            )
+            thumb = await asyncio.to_thread(media.thumbnail, src, folder / "thumbnail.jpg", min(1.0, info.duration / 3))
             if thumb is not None:
                 store.record_artifact(project, "thumbnail", thumb, fp)
                 ctx.db.commit()

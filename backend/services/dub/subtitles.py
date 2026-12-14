@@ -59,11 +59,12 @@ def parse(text: str) -> list[Cue]:
         g = match.groups()
         start = _seconds(g[0], g[1], g[2], g[3])
         end = _seconds(g[4], g[5], g[6], g[7])
-        body, speaker = _clean("\n".join(rows[timing_at + 1:]))
+        body, speaker = _clean("\n".join(rows[timing_at + 1 :]))
         if not body:
             continue
-        cues.append(Cue(index=len(cues) + 1, start=round(start, 3), end=round(max(end, start), 3), text=body,
-                        speaker=speaker))
+        cues.append(
+            Cue(index=len(cues) + 1, start=round(start, 3), end=round(max(end, start), 3), text=body, speaker=speaker)
+        )
     cues.sort(key=lambda c: (c.start, c.end))
     for i, cue in enumerate(cues, start=1):
         cue.index = i

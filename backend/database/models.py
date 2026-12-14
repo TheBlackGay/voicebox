@@ -1,9 +1,9 @@
 """ORM model definitions for the voicebox SQLite database."""
 
-from datetime import UTC, datetime
 import uuid
+from datetime import UTC, datetime
 
-from sqlalchemy import Column, String, Integer, Float, DateTime, Text, ForeignKey, Boolean, JSON
+from sqlalchemy import JSON, Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.ext.declarative import declarative_base
 
 from ..utils.capture_chords import (
@@ -34,10 +34,10 @@ class VoiceProfile(Base):
 
     # Voice type system — added v0.3.x
     voice_type = Column(String, default="cloned")  # "cloned" | "preset" | "designed"
-    preset_engine = Column(String, nullable=True)   # e.g. "kokoro" — only for preset
+    preset_engine = Column(String, nullable=True)  # e.g. "kokoro" — only for preset
     preset_voice_id = Column(String, nullable=True)  # e.g. "am_adam" — only for preset
-    design_prompt = Column(Text, nullable=True)      # text description — only for designed
-    default_engine = Column(String, nullable=True)   # auto-selected engine, locked for preset
+    design_prompt = Column(Text, nullable=True)  # text description — only for designed
+    default_engine = Column(String, nullable=True)  # auto-selected engine, locked for preset
     default_model_size = Column(String, nullable=True)  # e.g. "0.6B", "1.7B", "1B", "3B"
     # Free-form character prompt used by the compose button and the
     # personality-rewrite path on /generate. Describes *what* this voice
@@ -221,12 +221,8 @@ class CaptureSettings(Base):
     hotkey_enabled = Column(Boolean, nullable=False, default=False)
     # Lists of keytap key names (e.g. "MetaRight", "ControlRight"). Right-hand
     # modifiers by default so they don't collide with left-hand shortcuts.
-    chord_push_to_talk_keys = Column(
-        JSON, nullable=False, default=default_push_to_talk_chord
-    )
-    chord_toggle_to_talk_keys = Column(
-        JSON, nullable=False, default=default_toggle_to_talk_chord
-    )
+    chord_push_to_talk_keys = Column(JSON, nullable=False, default=default_push_to_talk_chord)
+    chord_toggle_to_talk_keys = Column(JSON, nullable=False, default=default_toggle_to_talk_chord)
     # Optional OpenAI-compatible endpoint that overrides the built-in Qwen3
     # LLM for refinement / personality rewriting. When ``custom_llm_endpoint``
     # is set, the backend layer delegates every LLM call to this URL instead
@@ -506,3 +502,32 @@ class DubExport(Base):
     path = Column(Text, nullable=False)
     size = Column(Integer, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(UTC))
+
+
+class ExternalModel(Base):
+    """An external model wired in through its OpenAI-compatible API.
+
+    Rows are "shell models": the UI lists them next to local models and the
+    generation / transcription / chat flows select them by id, while the
+    actual work is delegated to ``base_url`` via litellm (see
+    ``backend/backends/external_backend.py``). At most one row per
+    ``capability`` carries ``is_default``; the default ``llm`` row backs the
+    former ``custom_llm_*`` capture settings.
+    """
+
+    __tablename__ = "external_models"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    capability = Column(String, nullable=False, index=True)  # tts | stt | llm
+    label = Column(String, nullable=True)
+    base_url = Column(String, nullable=False)
+    model = Column(String, nullable=False)
+    api_key = Column(String, nullable=True)
+    voice = Column(String, nullable=True)  # TTS only
+    is_default = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC))
+
+    @property
+    def display_name(self) -> str:
+        """UI label: the user's label when set, else the remote model id."""
+        return (self.label or self.model).strip() or self.model

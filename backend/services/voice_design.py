@@ -173,8 +173,7 @@ STARTING_POINTS: tuple[tuple[str, str], ...] = (
     ),
     (
         "bedtime",
-        "A gentle elderly grandmother with a soft voice and a light Irish accent, telling a "
-        "bedtime story slowly.",
+        "A gentle elderly grandmother with a soft voice and a light Irish accent, telling a bedtime story slowly.",
     ),
     (
         "whisper",
@@ -192,8 +191,7 @@ STARTING_POINTS: tuple[tuple[str, str], ...] = (
     ),
     (
         "kid",
-        "A cheerful child with a high-pitched voice and an American accent, speaking quickly "
-        "and full of excitement.",
+        "A cheerful child with a high-pitched voice and an American accent, speaking quickly and full of excitement.",
     ),
     (
         "villain",
@@ -202,8 +200,7 @@ STARTING_POINTS: tuple[tuple[str, str], ...] = (
     ),
     (
         "helpdesk",
-        "A friendly young woman with a bright, upbeat voice and a Canadian accent, speaking at "
-        "a quick, easy pace.",
+        "A friendly young woman with a bright, upbeat voice and a Canadian accent, speaking at a quick, easy pace.",
     ),
     (
         "meditation",
@@ -212,25 +209,19 @@ STARTING_POINTS: tuple[tuple[str, str], ...] = (
     ),
     (
         "radio",
-        "A husky young man with a low, smooth voice and a lazy Southern drawl, hosting a "
-        "late-night radio show.",
+        "A husky young man with a low, smooth voice and a lazy Southern drawl, hosting a late-night radio show.",
     ),
     (
         "professor",
-        "An older woman with a high, crisp voice and a formal South African accent, lecturing "
-        "at a brisk pace.",
+        "An older woman with a high, crisp voice and a formal South African accent, lecturing at a brisk pace.",
     ),
     (
         "gamer",
-        "A teenage boy with a nasal, excited voice and a New York accent, talking rapidly "
-        "while streaming a game.",
+        "A teenage boy with a nasal, excited voice and a New York accent, talking rapidly while streaming a game.",
     ),
 )
 
 
 def starting_points() -> list[dict[str, Any]]:
     """Each starting point with the attributes Voicebox reads from its description."""
-    return [
-        {"id": point_id, **describe_voice(description)}
-        for point_id, description in STARTING_POINTS
-    ]
+    return [{"id": point_id, **describe_voice(description)} for point_id, description in STARTING_POINTS]

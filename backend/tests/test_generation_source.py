@@ -93,9 +93,7 @@ async def _stored_source(generations_route, test_db, personality, source):
         (True, "rest", "rest"),
     ],
 )
-async def test_generation_stores_caller_source(
-    generations_route, test_db, personality, source, expected
-):
+async def test_generation_stores_caller_source(generations_route, test_db, personality, source, expected):
     assert await _stored_source(generations_route, test_db, personality, source) == expected
 
 

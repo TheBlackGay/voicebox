@@ -27,9 +27,16 @@ MIN_LINE_SECONDS = 0.2
 SENTENCE_END = re.compile(r"[.!?。！？…]['\")\]]*$")  # noqa: RUF001 - CJK sentence ends
 # Phrases Whisper writes over music or silence (lower-case, punctuation stripped).
 HALLUCINATIONS = {
-    "thanks for watching", "thank you for watching", "thanks for watching and see you next time",
-    "please subscribe", "subscribe to my channel", "like and subscribe", "you", "bye",
-    "subtitles by the amaraorg community", "transcription by castingwords",
+    "thanks for watching",
+    "thank you for watching",
+    "thanks for watching and see you next time",
+    "please subscribe",
+    "subscribe to my channel",
+    "like and subscribe",
+    "you",
+    "bye",
+    "subtitles by the amaraorg community",
+    "transcription by castingwords",
 }
 
 
@@ -131,7 +138,7 @@ def _split_long(line: Line) -> list[Line]:
     else:
         gaps = [(line.words[i + 1].start - line.words[i].end, i) for i in range(len(line.words) - 1)]
         cut = max(gaps)[1]
-    left, right = line.words[: cut + 1], line.words[cut + 1:]
+    left, right = line.words[: cut + 1], line.words[cut + 1 :]
     # The outer edges stay the segment's own; approximate words only choose where to cut.
     approx = any(w.approx for w in line.words)
     left_end = right[0].start if approx else left[-1].end
@@ -181,7 +188,7 @@ def tighten_bounds(lines: list[Line], audio, sr: int, pad: float = 0.08) -> None
         n = (hi - lo) // frame
         if n < 3:
             continue
-        frames = audio[lo:lo + n * frame].reshape(n, frame)
+        frames = audio[lo : lo + n * frame].reshape(n, frame)
         rms = np.sqrt((frames.astype(np.float64) ** 2).mean(axis=1)) + 1e-9
         db = 20 * np.log10(rms)
         voiced = np.nonzero(db > db.max() - 30)[0]
@@ -213,8 +220,13 @@ def _flags(seg: dict, text: str, previous: list[str]) -> list[str]:
     return flags
 
 
-def shape(segments: list[dict], turns: list[tuple[float, float, str]] | None = None,
-          default_speaker: str | None = None, audio=None, sr: int = 16000) -> list[Line]:
+def shape(
+    segments: list[dict],
+    turns: list[tuple[float, float, str]] | None = None,
+    default_speaker: str | None = None,
+    audio=None,
+    sr: int = 16000,
+) -> list[Line]:
     """Build dub lines from transcript segments (dicts with start, end, text, words?)."""
     raw: list[Line] = []
     seen: list[str] = []
@@ -261,14 +273,16 @@ def shape(segments: list[dict], turns: list[tuple[float, float, str]] | None = N
 def to_rows(lines: list[Line], speaker_ids: dict[str | None, str] | None = None) -> list[dict]:
     rows = []
     for line in lines:
-        rows.append({
-            "start": line.start,
-            "end": line.end,
-            "text": line.text,
-            "words": [
-                {"word": w.text, "start": round(w.start, 3), "end": round(w.end, 3)} for w in line.words
-            ] if line.words and not any(w.approx for w in line.words) else None,
-            "flags": line.flags,
-            "speaker_id": (speaker_ids or {}).get(line.speaker),
-        })
+        rows.append(
+            {
+                "start": line.start,
+                "end": line.end,
+                "text": line.text,
+                "words": [{"word": w.text, "start": round(w.start, 3), "end": round(w.end, 3)} for w in line.words]
+                if line.words and not any(w.approx for w in line.words)
+                else None,
+                "flags": line.flags,
+                "speaker_id": (speaker_ids or {}).get(line.speaker),
+            }
+        )
     return rows

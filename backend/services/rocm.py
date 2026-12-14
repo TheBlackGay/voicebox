@@ -20,13 +20,12 @@ import shutil
 import sys
 import tarfile
 from pathlib import Path
-from typing import Optional
 
+from .. import __version__
 from ..config import get_data_dir
 from ..utils.platform_detect import server_asset_platform
 from ..utils.progress import get_progress_manager
 from ..utils.release_assets import resolve_asset_parts
-from .. import __version__
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +65,7 @@ def get_rocm_exe_name() -> str:
     return "voicebox-server-rocm"
 
 
-def get_rocm_binary_path() -> Optional[Path]:
+def get_rocm_binary_path() -> Path | None:
     """Return path to the ROCm executable if it exists inside the onedir."""
     p = get_rocm_dir() / get_rocm_exe_name()
     if p.exists():
@@ -79,7 +78,7 @@ def get_rocm_libs_manifest_path() -> Path:
     return get_rocm_dir() / "rocm-libs.json"
 
 
-def get_installed_rocm_libs_version() -> Optional[str]:
+def get_installed_rocm_libs_version() -> str | None:
     """Read the installed ROCm libs version from rocm-libs.json, or None."""
     manifest_path = get_rocm_libs_manifest_path()
     if not manifest_path.exists():
@@ -117,7 +116,7 @@ def get_rocm_status() -> dict:
     }
 
 
-def _needs_server_download(version: Optional[str] = None) -> bool:
+def _needs_server_download(version: str | None = None) -> bool:
     """Check if the server core archive needs to be (re)downloaded."""
     rocm_path = get_rocm_binary_path()
     if not rocm_path:
@@ -141,7 +140,7 @@ def _needs_rocm_libs_download() -> bool:
 async def _download_and_extract_archive(
     client,
     url: str,
-    sha256_url: Optional[str],
+    sha256_url: str | None,
     dest_dir: Path,
     label: str,
     progress_offset: int,
@@ -238,7 +237,7 @@ async def _download_and_extract_archive(
     return downloaded
 
 
-async def download_rocm_binary(version: Optional[str] = None):
+async def download_rocm_binary(version: str | None = None):
     """Download the ROCm backend (server core + ROCm libs if needed).
 
     Downloads both archives from GitHub Releases, extracts them into
@@ -258,7 +257,7 @@ async def download_rocm_binary(version: Optional[str] = None):
         await _download_rocm_binary_locked(version)
 
 
-async def _download_rocm_binary_locked(version: Optional[str] = None):
+async def _download_rocm_binary_locked(version: str | None = None):
     """Inner implementation of download_rocm_binary, called under _download_lock."""
     import httpx
 
@@ -323,12 +322,16 @@ async def _download_rocm_binary_locked(version: Optional[str] = None):
             total_size = 0
             if need_server:
                 try:
-                    total_size += sum(size for _, size in await resolve_asset_parts(client, f"{server_base_url}/{server_archive}"))
+                    total_size += sum(
+                        size for _, size in await resolve_asset_parts(client, f"{server_base_url}/{server_archive}")
+                    )
                 except Exception:
                     pass
             if need_libs:
                 try:
-                    total_size += sum(size for _, size in await resolve_asset_parts(client, f"{libs_base_url}/{libs_archive}"))
+                    total_size += sum(
+                        size for _, size in await resolve_asset_parts(client, f"{libs_base_url}/{libs_archive}")
+                    )
                 except Exception:
                     pass
 
@@ -398,7 +401,7 @@ async def _download_rocm_binary_locked(version: Optional[str] = None):
         raise
 
 
-def get_rocm_binary_version() -> Optional[str]:
+def get_rocm_binary_version() -> str | None:
     """Get the version of the installed ROCm binary, or None if not installed."""
     import subprocess
 

@@ -11,15 +11,14 @@ import platform
 import re
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Callable, List, Optional, Tuple
 
 import numpy as np
 
-from ..utils.audio import normalize_audio, load_audio
+from ..utils.audio import load_audio, normalize_audio
 from ..utils.download_state import is_download_in_progress, verified_snapshot_complete
 from ..utils.hf_offline_patch import force_offline_if_cached
-from ..utils.progress import get_progress_manager
 from ..utils.hf_progress import HFProgressTracker, create_hf_progress_callback
+from ..utils.progress import get_progress_manager
 from ..utils.tasks import get_task_manager
 
 logger = logging.getLogger(__name__)
@@ -50,7 +49,7 @@ def is_model_cached(
     hf_repo: str,
     *,
     weight_extensions: tuple[str, ...] = (".safetensors", ".bin"),
-    required_files: Optional[list[str]] = None,
+    required_files: list[str] | None = None,
 ) -> bool:
     """
     Check if a HuggingFace model is fully cached locally.
@@ -243,6 +242,7 @@ def empty_device_cache(device: str) -> None:
     memory to the OS and prevent process heap accumulation.
     """
     import gc
+
     import torch
 
     gc.collect()
@@ -292,11 +292,11 @@ def manual_seed(seed: int, device: str) -> None:
 
 
 async def combine_voice_prompts(
-    audio_paths: List[str],
-    reference_texts: List[str],
+    audio_paths: list[str],
+    reference_texts: list[str],
     *,
-    sample_rate: Optional[int] = None,
-) -> Tuple[np.ndarray, str]:
+    sample_rate: int | None = None,
+) -> tuple[np.ndarray, str]:
     """
     Combine multiple reference audio samples into one.
 
@@ -338,7 +338,7 @@ def models_loading() -> set[str]:
     return set(_models_loading)
 
 
-def model_load_error(model_name: str) -> Optional[str]:
+def model_load_error(model_name: str) -> str | None:
     """The error from the last failed load of ``model_name``, if it hasn't loaded since."""
     return _model_load_errors.get(model_name)
 
@@ -354,7 +354,7 @@ def hub_error_message(exc: BaseException) -> str:
     """
     message = str(exc)
     chain = []
-    link: Optional[BaseException] = exc
+    link: BaseException | None = exc
     while link is not None and link not in chain:
         chain.append(link)
         link = link.__cause__
@@ -373,7 +373,7 @@ def hub_error_message(exc: BaseException) -> str:
 def model_load_progress(
     model_name: str,
     is_cached: bool,
-    filter_non_downloads: Optional[bool] = None,
+    filter_non_downloads: bool | None = None,
 ):
     """
     Context manager for model loading with HF download progress tracking.

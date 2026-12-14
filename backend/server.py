@@ -5,9 +5,10 @@ This module provides an entry point that works with PyInstaller by using
 absolute imports instead of relative imports.
 """
 
-import sys
 import os
 import re
+import sys
+
 
 # On Windows with --noconsole (PyInstaller), sys.stdout/stderr are None.
 # They can also be broken file objects in some edge cases.
@@ -22,10 +23,11 @@ def _is_writable(stream):
     except Exception:
         return False
 
+
 if not _is_writable(sys.stdout):
-    sys.stdout = open(os.devnull, 'w')
+    sys.stdout = open(os.devnull, "w")
 if not _is_writable(sys.stderr):
-    sys.stderr = open(os.devnull, 'w')
+    sys.stderr = open(os.devnull, "w")
 
 
 class _PipeSafeStream:
@@ -44,7 +46,7 @@ class _PipeSafeStream:
         try:
             return self._stream.write(s)
         except (OSError, ValueError):
-            self._stream = open(os.devnull, 'w')
+            self._stream = open(os.devnull, "w")
             return len(s)
 
     def writelines(self, lines):
@@ -55,7 +57,7 @@ class _PipeSafeStream:
         try:
             self._stream.flush()
         except (OSError, ValueError):
-            self._stream = open(os.devnull, 'w')
+            self._stream = open(os.devnull, "w")
 
     def __getattr__(self, name):
         return getattr(self._stream, name)
@@ -67,26 +69,29 @@ sys.stderr = _PipeSafeStream(sys.stderr)
 # PyInstaller + multiprocessing: child processes re-execute the frozen binary
 # with internal arguments. freeze_support() handles this and exits early.
 import multiprocessing
+
 multiprocessing.freeze_support()
 
 # In frozen builds, piper_phonemize's espeak-ng C library falls back to
 # /usr/share/espeak-ng-data/ which doesn't exist.  Point it at the bundled
 # data directory instead.
-if getattr(sys, 'frozen', False):
-    _meipass = getattr(sys, '_MEIPASS', os.path.dirname(sys.executable))
-    _espeak_data = os.path.join(_meipass, 'piper_phonemize', 'espeak-ng-data')
+if getattr(sys, "frozen", False):
+    _meipass = getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
+    _espeak_data = os.path.join(_meipass, "piper_phonemize", "espeak-ng-data")
     if os.path.isdir(_espeak_data):
-        os.environ.setdefault('ESPEAK_DATA_PATH', _espeak_data)
+        os.environ.setdefault("ESPEAK_DATA_PATH", _espeak_data)
 
     # The bundled OpenSSL looks for CA certificates at the build machine's path.
     # Fall back to certifi's bundle only when that file is missing or empty.
     from backend.utils.ca_bundle import configure_frozen_ca_bundle
+
     configure_frozen_ca_bundle()
 
 # Fast path: handle --version before any heavy imports so the Rust
 # version check doesn't block for 30+ seconds loading torch etc.
 if "--version" in sys.argv:
     from backend import __version__
+
     print(f"voicebox-server {__version__}")
     sys.exit(0)
 
@@ -156,8 +161,12 @@ def _self_test_runtimes():
         out = subprocess.run([path, "-hide_banner", "-version"], capture_output=True, text=True, timeout=30, check=True)
         info = {"path": path, "version": out.stdout.splitlines()[0]}
         if name == "ffmpeg":
-            enc = subprocess.run([path, "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=30, check=True)
-            names = {line.split()[1] for line in enc.stdout.splitlines() if len(line.split()) > 1 and line.startswith(" A")}
+            enc = subprocess.run(
+                [path, "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=30, check=True
+            )
+            names = {
+                line.split()[1] for line in enc.stdout.splitlines() if len(line.split()) > 1 and line.startswith(" A")
+            }
             info["aac"] = "aac" in names
             info["libmp3lame"] = "libmp3lame" in names
             config = out.stdout
@@ -180,11 +189,36 @@ def _self_test_runtimes():
         with tempfile.TemporaryDirectory() as tmp:
             meta = os.path.join(tmp, "chapters.txt")
             with open(meta, "w", encoding="utf-8") as fh:
-                fh.write(";FFMETADATA1\ntitle=Self test\n\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1000\n"
-                         "title=One\n\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1000\nEND=2000\ntitle=Two\n")
+                fh.write(
+                    ";FFMETADATA1\ntitle=Self test\n\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=1000\n"
+                    "title=One\n\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=1000\nEND=2000\ntitle=Two\n"
+                )
             book = os.path.join(tmp, "book.m4b")
-            run([ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "sine=d=2", "-i", meta,
-                 "-map", "0:a", "-map_metadata", "1", "-map_chapters", "1", "-c:a", "aac", "-f", "ipod", book])
+            run(
+                [
+                    ffmpeg,
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "sine=d=2",
+                    "-i",
+                    meta,
+                    "-map",
+                    "0:a",
+                    "-map_metadata",
+                    "1",
+                    "-map_chapters",
+                    "1",
+                    "-c:a",
+                    "aac",
+                    "-f",
+                    "ipod",
+                    book,
+                ]
+            )
             probe = run([ffprobe, "-v", "error", "-show_chapters", "-of", "json", book])
             chapters = len(json.loads(probe.stdout).get("chapters", []))
             if chapters != 2:
@@ -195,8 +229,25 @@ def _self_test_runtimes():
             if proxy is None:
                 raise RuntimeError("no LGPL video encoder for dubbing preview copies")
             if proxy.startswith("libvpx"):
-                run([ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=1",
-                     "-c:v", proxy, "-deadline", "realtime", "-pix_fmt", "yuv420p", os.path.join(tmp, "p.webm")])
+                run(
+                    [
+                        ffmpeg,
+                        "-hide_banner",
+                        "-loglevel",
+                        "error",
+                        "-f",
+                        "lavfi",
+                        "-i",
+                        "color=c=black:s=64x64:d=1",
+                        "-c:v",
+                        proxy,
+                        "-deadline",
+                        "realtime",
+                        "-pix_fmt",
+                        "yuv420p",
+                        os.path.join(tmp, "p.webm"),
+                    ]
+                )
         return {"chapters": chapters, "preview_encoder": proxy}
 
     check("onnxruntime", onnxruntime_info)
@@ -281,7 +332,7 @@ import logging
 # Set up logging FIRST, before any imports that might fail
 logging.basicConfig(
     level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     stream=sys.stderr,  # Log to stderr so it's captured by Tauri
 )
 from backend.utils.redact import install_log_redaction
@@ -300,17 +351,22 @@ logger.info("=" * 60)
 try:
     logger.info("Importing argparse...")
     import argparse
+
     logger.info("Importing uvicorn...")
     import uvicorn
+
     logger.info("Standard library imports successful")
 
     # Import the FastAPI app from the backend package
     logger.info("Importing backend.config...")
     from backend import config
+
     logger.info("Importing backend.database...")
     from backend import database
+
     logger.info("Importing backend.main (this may take a while due to torch/transformers)...")
     from backend.main import app
+
     logger.info("Backend imports successful")
 except Exception as e:
     logger.error(f"Failed to import required modules: {e}", exc_info=True)
@@ -328,6 +384,7 @@ def disable_watchdog():
     # exits, which would kill the server even though we want it to persist.
     if sys.platform != "win32":
         import signal
+
         signal.signal(signal.SIGHUP, signal.SIG_IGN)
 
 
@@ -355,7 +412,7 @@ def _start_parent_watchdog(parent_pid, data_dir=None):
             log_dir = os.path.join(data_dir, "logs")
             os.makedirs(log_dir, exist_ok=True)
             fh = logging.FileHandler(os.path.join(log_dir, "watchdog.log"))
-            fh.setFormatter(logging.Formatter('%(asctime)s - %(message)s'))
+            fh.setFormatter(logging.Formatter("%(asctime)s - %(message)s"))
             watchdog_logger.addHandler(fh)
         except Exception:
             pass
@@ -366,6 +423,7 @@ def _start_parent_watchdog(parent_pid, data_dir=None):
         try:
             if sys.platform == "win32":
                 import ctypes
+
                 kernel32 = ctypes.windll.kernel32
                 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
                 handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
@@ -387,9 +445,8 @@ def _start_parent_watchdog(parent_pid, data_dir=None):
                     return True  # process exists, we just can't open it
                 watchdog_logger.info(f"PID {pid}: OpenProcess failed, error={error}")
                 return False
-            else:
-                os.kill(pid, 0)
-                return True
+            os.kill(pid, 0)
+            return True
         except (OSError, PermissionError):
             return False
 
@@ -498,6 +555,7 @@ if __name__ == "__main__":
         if args.parent_pid is not None:
             _parent_pid = args.parent_pid
             _data_dir = args.data_dir
+
             @app.on_event("startup")
             async def _on_startup():
                 _start_parent_watchdog(_parent_pid, _data_dir)

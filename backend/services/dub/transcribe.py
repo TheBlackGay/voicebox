@@ -37,8 +37,9 @@ ANALYSIS_RATE = 16000
 WHISPER_PREFERENCE = ("turbo", "large", "medium", "small", "base")
 
 
-def window_bounds(audio: np.ndarray, sr: int, window: float = WINDOW_SECONDS,
-                  search: float = BOUNDARY_SEARCH_SECONDS) -> list[tuple[int, int]]:
+def window_bounds(
+    audio: np.ndarray, sr: int, window: float = WINDOW_SECONDS, search: float = BOUNDARY_SEARCH_SECONDS
+) -> list[tuple[int, int]]:
     """Sample ranges of about ``window`` seconds, cut at the quietest 100 ms nearby."""
     return quiet_cut_bounds(audio, sr, window, search)
 
@@ -63,8 +64,11 @@ async def _input_audio(ctx: JobContext, project) -> tuple[Path, str]:
             return existing, fp
         try:
             out = await asyncio.to_thread(
-                media.extract_audio, vocals, store.project_dir(project.id) / "vocals16.wav",
-                sample_rate=ANALYSIS_RATE, channels=1,
+                media.extract_audio,
+                vocals,
+                store.project_dir(project.id) / "vocals16.wav",
+                sample_rate=ANALYSIS_RATE,
+                channels=1,
             )
         except media.MediaError as exc:
             raise StageError(str(exc), code=exc.code) from exc
@@ -263,8 +267,6 @@ def lines_from_cues(db, project, cues: list[subtitles.Cue], role: str, language:
             row.origin = "srt"
             row.status = "ready"
     return len(created)
-
-
 
 
 def _read_cues(path: Path) -> list[subtitles.Cue]:

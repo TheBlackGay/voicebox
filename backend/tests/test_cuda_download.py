@@ -99,9 +99,8 @@ async def test_cuda_download_requests_linux_x86_64_assets(monkeypatch, tmp_path)
     monkeypatch.setattr(cuda, "_download_and_extract_archive", fake_download)
     monkeypatch.setitem(py_sys.modules, "httpx", types.SimpleNamespace(AsyncClient=FakeClient))
 
-    with _platform("Linux", "x86_64")[0], _platform("Linux", "x86_64")[1]:
-        with pytest.raises(StopDownload):
-            await cuda._download_cuda_binary_locked("v0.7.0")
+    with _platform("Linux", "x86_64")[0], _platform("Linux", "x86_64")[1], pytest.raises(StopDownload):
+        await cuda._download_cuda_binary_locked("v0.7.0")
 
     asset = f"{cuda.GITHUB_RELEASES_URL}/v0.7.0/voicebox-server-cuda-linux-x86_64.tar.gz"
     assert requested == [asset, f"{asset}.sha256"]

@@ -167,8 +167,11 @@ async def _save_upload(request: Request) -> tuple[DubProjectCreate, str, Path]:
     """Read a multipart create request into a temp file, capped and type-checked before writing."""
     declared = int(request.headers.get("content-length") or 0)
     if declared > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail=f"Uploads are limited to {MAX_UPLOAD_BYTES // 1024**3} GB. "
-                            "On this computer, send a local path instead.")
+        raise HTTPException(
+            status_code=413,
+            detail=f"Uploads are limited to {MAX_UPLOAD_BYTES // 1024**3} GB. "
+            "On this computer, send a local path instead.",
+        )
     form = await request.form()
     body = DubProjectCreate.model_validate(json.loads(str(form.get("payload") or "{}")))
     upload = form.get("file")
@@ -177,8 +180,9 @@ async def _save_upload(request: Request) -> tuple[DubProjectCreate, str, Path]:
     name = Path(upload.filename or "upload").name
     suffix = Path(name).suffix.lower()
     if suffix not in media.VIDEO_EXTS | media.AUDIO_EXTS | media.SUBTITLE_EXTS:
-        raise HTTPException(status_code=400, detail={"message": f"Voicebox can't dub {suffix or 'this'} files.",
-                                                     "code": "unsupported"})
+        raise HTTPException(
+            status_code=400, detail={"message": f"Voicebox can't dub {suffix or 'this'} files.", "code": "unsupported"}
+        )
     limit = MAX_SUBTITLE_BYTES if suffix in media.SUBTITLE_EXTS else MAX_UPLOAD_BYTES
     # The handler owns the temp path from the start, so a cancelled request can always remove it.
     fd, tmp_name = tempfile.mkstemp(suffix=suffix, dir=config.get_data_dir())
@@ -224,8 +228,9 @@ def _create_in_worker(body: DubProjectCreate, upload_name: str | None, upload_pa
         db.close()
 
 
-async def create_and_enqueue(body: DubProjectCreate, upload_name: str | None = None,
-                             upload_path: Path | None = None) -> tuple[dict, DubJob]:
+async def create_and_enqueue(
+    body: DubProjectCreate, upload_name: str | None = None, upload_path: Path | None = None
+) -> tuple[dict, DubJob]:
     """Create a project off the loop, then hand its analyze job to the worker."""
     payload, job = await asyncio.to_thread(_create_in_worker, body, upload_name, upload_path)
     jobs.enqueue(job)
@@ -294,8 +299,13 @@ async def delete_project(project_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/projects/{project_id}/lines")
-async def get_lines(project_id: str, lang: str | None = None, only_issues: bool = False,
-                    format: str = "json", db: Session = Depends(get_db)):  # noqa: A002
+async def get_lines(
+    project_id: str,
+    lang: str | None = None,
+    only_issues: bool = False,
+    format: str = "json",
+    db: Session = Depends(get_db),
+):  # noqa: A002
     """Lines with their translation, take and fit state. ``format=srt`` or ``vtt`` renders subtitles."""
     project = _project_or_404(db, project_id)
     if format in ("srt", "vtt"):
@@ -408,8 +418,9 @@ async def generate_dub(project_id: str, body: GenerateRequest, db: Session = Dep
     except ProjectError as exc:
         _raise(exc)
     params = {"scope": body.scope, "line_ids": body.line_ids}
-    return jobs.job_payload(jobs.submit(db, project.id, "generate", pipeline.generate_steps(), language=language,
-                                        params=params))
+    return jobs.job_payload(
+        jobs.submit(db, project.id, "generate", pipeline.generate_steps(), language=language, params=params)
+    )
 
 
 @router.get("/projects/{project_id}/plan")
@@ -446,8 +457,14 @@ async def export_dub(project_id: str, body: ExportRequest, db: Session = Depends
             language = _target_language(project, body.language)
         if body.format in dub_export.TEXT_FORMATS:
             record = dub_export.export_text(
-                db, project, language=language, fmt=body.format, text=body.text,
-                speaker_prefix=body.speaker_prefix, output_path=body.output_path, overwrite=body.overwrite,
+                db,
+                project,
+                language=language,
+                fmt=body.format,
+                text=body.text,
+                speaker_prefix=body.speaker_prefix,
+                output_path=body.output_path,
+                overwrite=body.overwrite,
             )
             return {"export": _export_payload(record), "job": None}
         if body.original_only and body.format != "mp4":
@@ -494,9 +511,13 @@ async def download_export(export_id: str, db: Session = Depends(get_db)):
     path = dub_export.export_file(db, export_id)
     if path is None:
         raise HTTPException(status_code=404, detail="Export file not found")
-    return FileResponse(path, filename=path.name, media_type="application/octet-stream",
-                        headers={"X-Content-Type-Options": "nosniff"},
-                        content_disposition_type="attachment")
+    return FileResponse(
+        path,
+        filename=path.name,
+        media_type="application/octet-stream",
+        headers={"X-Content-Type-Options": "nosniff"},
+        content_disposition_type="attachment",
+    )
 
 
 @router.get("/projects/{project_id}/speakers")
@@ -547,8 +568,9 @@ async def save_speaker_voice(project_id: str, speaker_id: str, body: SaveVoiceRe
 
 
 @router.get("/projects/{project_id}/media/{kind}")
-async def get_media(project_id: str, kind: str, lang: str | None = None, line: str | None = None,
-                    db: Session = Depends(get_db)):
+async def get_media(
+    project_id: str, kind: str, lang: str | None = None, line: str | None = None, db: Session = Depends(get_db)
+):
     """Project media for the player (source, proxy, thumbnail, vocals, background,
     mix?lang=, take?lang=&line=). Supports HTTP range requests."""
     project = _project_or_404(db, project_id)
