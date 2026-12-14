@@ -477,6 +477,14 @@ def build_server(cuda=False, rocm=False):
             "mcp",
             "--hidden-import",
             "sse_starlette",
+            # litellm lazy-imports most of itself and ships a compiled
+            # rust_bridge extension; collect the package whole so the
+            # external-model adapters (aspeech / atranscription / acompletion)
+            # work from the frozen binary.
+            "--collect-submodules",
+            "litellm",
+            "--copy-metadata",
+            "litellm",
         ]
     )
 

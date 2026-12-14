@@ -384,7 +384,9 @@ EXPERIMENTAL_TTS_ENGINES = {
 
 
 def is_tts_engine_enabled(engine: str) -> bool:
-    """Whether *engine* is a stable engine or an experimental one switched on."""
+    """Whether *engine* is a stable engine, a shell model, or an experimental one switched on."""
+    if engine.startswith("external:tts:"):
+        return True  # shell models are remote — always available
     if engine in TTS_ENGINES:
         return True
     from ..config import experimental_engines
