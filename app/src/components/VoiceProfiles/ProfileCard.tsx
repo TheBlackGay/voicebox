@@ -23,6 +23,7 @@ const ENGINE_DISPLAY_NAMES: Record<string, string> = {
   kokoro: 'Kokoro',
   qwen_custom_voice: 'CustomVoice',
   cosyvoice3: 'CosyVoice3',
+  qwen_voice_design: 'VoiceDesign',
 };
 
 interface ProfileCardProps {
