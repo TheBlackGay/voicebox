@@ -45,6 +45,7 @@ import {
 } from '@/lib/constants/stt';
 import { useDictationReadiness } from '@/lib/hooks/useDictationReadiness';
 import { dubLanguageName } from '@/lib/hooks/useDub';
+import { useEngineCapabilities } from '@/lib/hooks/useEngineCapabilities';
 import { externalModelDisplayName, useExternalModels } from '@/lib/hooks/useExternalModels';
 import { useProfiles } from '@/lib/hooks/useProfiles';
 import { useCaptureSettings } from '@/lib/hooks/useSettings';
@@ -255,6 +256,10 @@ export function CapturesPage() {
 
   const voices: VoiceProfileResponse[] = profiles ?? [];
   const defaultVoice = voices.find((v) => v.id === defaultVoiceId) ?? null;
+  // Playback TTS model = the playback voice's stored engine; show it.
+  const engineCaps = useEngineCapabilities();
+  const engineLabel = (id?: string | null) =>
+    (id && engineCaps.get(id)?.display_name) || id || '';
 
   return (
     <div className="flex gap-8 items-start max-w-5xl">
@@ -682,7 +687,12 @@ export function CapturesPage() {
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       {defaultVoice ? (
-                        <span className="truncate">{defaultVoice.name}</span>
+                        <span className="truncate">
+                          {defaultVoice.name}
+                          {defaultVoice.default_engine
+                            ? ` · ${engineLabel(defaultVoice.default_engine)}`
+                            : ''}
+                        </span>
                       ) : (
                         <span className="truncate text-muted-foreground">
                           {voices.length === 0
@@ -707,9 +717,11 @@ export function CapturesPage() {
                     >
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-medium truncate">{v.name}</div>
-                        {v.description ? (
+                        {v.description || v.default_engine ? (
                           <div className="text-[11px] text-muted-foreground truncate">
-                            {v.description}
+                            {[v.description, engineLabel(v.default_engine)]
+                              .filter(Boolean)
+                              .join(' · ')}
                           </div>
                         ) : null}
                       </div>

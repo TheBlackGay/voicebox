@@ -69,6 +69,7 @@ import { BOTTOM_SAFE_AREA_PADDING } from '@/lib/constants/ui';
 import { useCaptureRecordingSession } from '@/lib/hooks/useCaptureRecordingSession';
 import { useDictationReadiness } from '@/lib/hooks/useDictationReadiness';
 import { dubLanguageName } from '@/lib/hooks/useDub';
+import { useEngineCapabilities } from '@/lib/hooks/useEngineCapabilities';
 import { externalModelDisplayName, useExternalModels } from '@/lib/hooks/useExternalModels';
 import { describeCapability, isCapabilityUsable, useReadiness } from '@/lib/hooks/useReadiness';
 import { useCaptureSettings } from '@/lib/hooks/useSettings';
@@ -286,6 +287,11 @@ export function CapturesTab() {
   const playAsVoice =
     (storedVoiceId && profiles?.find((p) => p.id === storedVoiceId)) || profiles?.[0] || null;
   const playAsVoiceId = playAsVoice?.id ?? null;
+  // "Play as" synthesises with the playback voice's stored engine — surface
+  // it so the page says which TTS model renders the captures.
+  const engineCaps = useEngineCapabilities();
+  const engineLabel = (id?: string | null) =>
+    (id && engineCaps.get(id)?.display_name) || id || '';
   // Captures can be in languages speech generation doesn't take (Parakeet's
   // Ukrainian, Romanian, ...); /generate would refuse them, so Play as is off.
   const playAsLanguageBlocked =
@@ -862,7 +868,9 @@ export function CapturesTab() {
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-medium truncate">{v.name}</div>
                           <div className="text-[11px] text-muted-foreground truncate">
-                            {v.description || v.language.toUpperCase()}
+                            {[v.description || v.language.toUpperCase(), engineLabel(v.default_engine)]
+                              .filter(Boolean)
+                              .join(' · ')}
                           </div>
                         </div>
                         {v.id === playAsVoiceId && (
@@ -873,6 +881,11 @@ export function CapturesTab() {
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
+              {playAsVoice ? (
+                <span className="self-center text-xs text-muted-foreground truncate">
+                  {playAsVoice.name} · {engineLabel(playAsVoice.default_engine)}
+                </span>
+              ) : null}
               <Button variant="outline" size="sm" onClick={handleCopy}>
                 <Copy className="h-3.5 w-3.5 mr-1.5" />
                 {t('captures.actions.copy')}
