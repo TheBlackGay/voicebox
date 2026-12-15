@@ -69,11 +69,14 @@ async def _probe(snap) -> models.ExternalModelTestResponse:
         result = await litellm.acompletion(
             model=model,
             messages=[{"role": "user", "content": "ping"}],
-            max_tokens=1,
+            max_tokens=16,
             **common,
         )
         content = result.choices[0].message.content or ""
-        return models.ExternalModelTestResponse(ok=True, detail=content.strip() or "(empty)")
+        # A probe reply is one word at most — truncate so the card stays tidy.
+        return models.ExternalModelTestResponse(
+            ok=True, detail=content.strip()[:60] or "(empty)"
+        )
     except Exception as e:
         return models.ExternalModelTestResponse(ok=False, detail=str(e)[:300])
 
