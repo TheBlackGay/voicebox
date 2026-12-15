@@ -111,11 +111,5 @@ export function useGlobalDefaultModels() {
     if (stt && captureSettings && captureSettings.stt_model === FACTORY_STT_MODEL) {
       updateCapture({ stt_model: `external:stt:${stt.id}` });
     }
-  }, [
-    models,
-    selectedSpeechModel,
-    captureSettings?.stt_model,
-    updateCapture,
-    setSelectedSpeechModel,
-  ]);
+  }, [models, selectedSpeechModel, captureSettings, updateCapture, setSelectedSpeechModel]);
 }

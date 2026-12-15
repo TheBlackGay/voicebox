@@ -165,6 +165,7 @@ def create_row(db: Session, data: dict) -> DBExternalModel:
     refresh_cache(db)
     _notify_backends()
     _sync_llm_from_view(db)
+    _propagate_stt_default(db, row)
     logger.info("External model created: %s (%s #%s)", row.display_name, row.capability, row.id)
     return row
 
@@ -187,12 +188,12 @@ def update_row(db: Session, row: DBExternalModel, data: dict) -> DBExternalModel
     refresh_cache(db)
     _notify_backends()
     _sync_llm_from_view(db)
+    _propagate_stt_default(db, row)
     return row
 
 
 def delete_row(db: Session, row: DBExternalModel) -> None:
     capability = row.capability
-    was_default = row.is_default
     db.delete(row)
     db.commit()
     refresh_cache(db)
@@ -201,6 +202,18 @@ def delete_row(db: Session, row: DBExternalModel) -> None:
     if capability == "stt":
         _heal_stt_pointer(db, row.id)
     logger.info("External model deleted: #%s (%s)", row.id, capability)
+
+
+def _propagate_stt_default(db: Session, row: DBExternalModel) -> None:
+    """A row that just became the STT default is what dictation/transcription
+    use until the user switches the model on the Captures page."""
+    if row.capability != "stt" or not row.is_default:
+        return
+    from .settings import _get_or_create_capture_row
+
+    cap = _get_or_create_capture_row(db)
+    cap.stt_model = f"external:stt:{row.id}"
+    db.commit()
 
 
 def _heal_stt_pointer(db: Session, deleted_id: int) -> None:
@@ -214,12 +227,7 @@ def _heal_stt_pointer(db: Session, deleted_id: int) -> None:
     cap = _get_or_create_capture_row(db)
     if cap.stt_model != f"external:stt:{deleted_id}":
         return
-    remaining = (
-        db.query(DBExternalModel)
-        .filter(DBExternalModel.capability == "stt")
-        .order_by(DBExternalModel.id)
-        .all()
-    )
+    remaining = db.query(DBExternalModel).filter(DBExternalModel.capability == "stt").order_by(DBExternalModel.id).all()
     cap.stt_model = f"external:stt:{remaining[0].id}" if remaining else "turbo"
     db.commit()
     logger.info(

@@ -17,6 +17,7 @@ import pytest
 import soundfile as sf
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -140,7 +141,7 @@ def test_crud_round_trip_masks_api_key(client, db):
 
 
 def test_default_uniqueness_per_capability(client, db):
-    a = client.post(
+    client.post(
         "/external-models",
         json={"capability": "stt", "base_url": "http://a/v1", "model": "m1", "is_default": True},
     ).json()
@@ -191,7 +192,8 @@ def test_cache_and_invalidation(db):
         {"capability": "tts", "base_url": "http://x/v1", "model": "tts-1", "voice": "alloy"},
     )
     snap = ext_service.get_row(row.id)
-    assert snap is not None and snap.model == "tts-1"
+    assert snap is not None
+    assert snap.model == "tts-1"
 
     from backend.backends import get_tts_backend_for_engine
 
@@ -219,7 +221,8 @@ def test_custom_llm_migration_and_view(db):
 
     ext_service.migrate_custom_llm_columns(db)
     llm_rows = db.query(DBExternalModel).filter(DBExternalModel.capability == "llm").all()
-    assert len(llm_rows) == 1 and llm_rows[0].is_default
+    assert len(llm_rows) == 1
+    assert llm_rows[0].is_default
 
     # idempotent: a second run creates nothing
     ext_service.migrate_custom_llm_columns(db)
@@ -245,7 +248,8 @@ def test_tts_adapter_maps_litellm_kwargs(litellm_stub, db):
     )
     backend = ExternalTTSBackend(ext_service.get_row(row.id))
     audio, sr = asyncio.run(backend.generate("hi", {}, language="zh", seed=7, instruct="be calm"))
-    assert sr == 24000 and audio.ndim == 1
+    assert sr == 24000
+    assert audio.ndim == 1
     kwargs = litellm_stub["aspeech"][0]
     assert kwargs["model"] == "openai/tts-1"  # bare names get the openai prefix
     assert kwargs["voice"] == "nova"
@@ -322,9 +326,9 @@ def test_stt_model_pattern_accepts_external_ids():
 
     ok = CaptureSettingsUpdate(stt_model="external:stt:3")
     assert ok.stt_model == "external:stt:3"
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         CaptureSettingsUpdate(stt_model="external:stt:abc")
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         CaptureSettingsResponse.model_validate(
             {
                 "stt_model": "external:stt:x",
@@ -344,12 +348,8 @@ def test_stt_model_pattern_accepts_external_ids():
 def test_delete_heals_capture_stt_pointer(db):
     from backend.database import CaptureSettings as DBCaptureSettings
 
-    a = ext_service.create_row(
-        db, {"capability": "stt", "base_url": "http://a/v1", "model": "asr-a"}
-    )
-    b = ext_service.create_row(
-        db, {"capability": "stt", "base_url": "http://b/v1", "model": "asr-b"}
-    )
+    a = ext_service.create_row(db, {"capability": "stt", "base_url": "http://a/v1", "model": "asr-a"})
+    b = ext_service.create_row(db, {"capability": "stt", "base_url": "http://b/v1", "model": "asr-b"})
     cap = DBCaptureSettings(id=1, stt_model=f"external:stt:{a.id}", language="auto")
     db.add(cap)
     db.commit()
@@ -361,3 +361,21 @@ def test_delete_heals_capture_stt_pointer(db):
     ext_service.delete_row(db, b)
     db.refresh(cap)
     assert cap.stt_model == "turbo"
+
+
+def test_default_flip_propagates_stt_pointer(db):
+    from backend.database import CaptureSettings as DBCaptureSettings
+
+    a = ext_service.create_row(db, {"capability": "stt", "base_url": "http://a/v1", "model": "asr-a"})
+    b = ext_service.create_row(db, {"capability": "stt", "base_url": "http://b/v1", "model": "asr-b"})
+    cap = DBCaptureSettings(id=1, stt_model="turbo", language="auto")
+    db.add(cap)
+    db.commit()
+
+    ext_service.update_row(db, a, {"is_default": True})
+    db.refresh(cap)
+    assert cap.stt_model == f"external:stt:{a.id}"
+
+    ext_service.update_row(db, b, {"is_default": True})
+    db.refresh(cap)
+    assert cap.stt_model == f"external:stt:{b.id}"
