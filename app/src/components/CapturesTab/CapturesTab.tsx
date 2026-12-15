@@ -883,7 +883,9 @@ export function CapturesTab() {
               </div>
               {playAsVoice ? (
                 <span className="self-center text-xs text-muted-foreground truncate">
-                  {playAsVoice.name} · {engineLabel(playAsVoice.default_engine)}
+                  {[playAsVoice.name, engineLabel(playAsVoice.default_engine)]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </span>
               ) : null}
               <Button variant="outline" size="sm" onClick={handleCopy}>
