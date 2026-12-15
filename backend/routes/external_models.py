@@ -69,13 +69,19 @@ async def _probe(snap) -> models.ExternalModelTestResponse:
         result = await litellm.acompletion(
             model=model,
             messages=[{"role": "user", "content": "ping"}],
-            max_tokens=16,
+            # Reasoning models burn the budget on reasoning_content before
+            # saying anything — give the probe enough tokens to reach content.
+            max_tokens=256,
             **common,
         )
-        content = result.choices[0].message.content or ""
+        message = result.choices[0].message
+        content = (getattr(message, "content", None) or "").strip()
+        if not content:
+            # Reasoning-only reply: show what it thought instead of "(empty)".
+            content = (getattr(message, "reasoning_content", None) or "").strip()
         # A probe reply is one word at most — truncate so the card stays tidy.
         return models.ExternalModelTestResponse(
-            ok=True, detail=content.strip()[:60] or "(empty)"
+            ok=True, detail=content[:60] or "(empty)"
         )
     except Exception as e:
         return models.ExternalModelTestResponse(ok=False, detail=str(e)[:300])
