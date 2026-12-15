@@ -1015,7 +1015,9 @@
       "gender": {
         "male": "male",
         "female": "female"
-      }
+      },
+      "externalVoice": "Voix du modèle externe : {{voice}}",
+      "externalVoiceDefault": "Voix du modèle externe : la sienne"
     },
     "queue": {
       "title": "Queue",

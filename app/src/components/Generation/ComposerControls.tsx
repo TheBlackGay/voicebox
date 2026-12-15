@@ -16,6 +16,7 @@ import {
 import { useToast } from '@/components/ui/use-toast';
 import { apiClient } from '@/lib/api/client';
 import type { PresetVoice } from '@/lib/api/types';
+import { useExternalModels } from '@/lib/hooks/useExternalModels';
 import { useProfiles } from '@/lib/hooks/useProfiles';
 import { cn } from '@/lib/utils/cn';
 import type { EngineCapabilityFilter } from '@/lib/utils/engineCapabilities';
@@ -188,11 +189,21 @@ export function PresetVoicePicker({ engine, engineName }: PresetVoicePickerProps
     staleTime: Number.POSITIVE_INFINITY,
   });
 
-  const saved = (profiles ?? []).filter(
-    (p) => p.voice_type === 'preset' && p.preset_engine === engine,
-  );
+  // External shell models have no preset-voice catalog: the voice comes
+  // from the row config, and every saved profile works as a carrier. Show
+  // the row's voice as a hint plus all profiles, so the picker stays usable.
+  const isExternalEngine = engine.startsWith('external:');
+  const { models: externalModels } = useExternalModels();
+  const externalRow = isExternalEngine
+    ? externalModels?.find((m) => `external:${m.capability}:${m.id}` === engine)
+    : undefined;
+  const saved = isExternalEngine
+    ? (profiles ?? [])
+    : (profiles ?? []).filter((p) => p.voice_type === 'preset' && p.preset_engine === engine);
   const savedVoiceIds = new Set(saved.map((p) => p.preset_voice_id));
-  const unsaved = (presets?.voices ?? []).filter((v) => !savedVoiceIds.has(v.voice_id));
+  const unsaved = isExternalEngine
+    ? []
+    : (presets?.voices ?? []).filter((v) => !savedVoiceIds.has(v.voice_id));
 
   const addVoice = useMutation({
     mutationFn: async (voice: PresetVoice) => {
@@ -247,6 +258,13 @@ export function PresetVoicePicker({ engine, engineName }: PresetVoicePickerProps
         />
       </SelectTrigger>
       <SelectContent side="top" className="max-h-72">
+        {isExternalEngine && (
+          <SelectItem value="__external_voice__" disabled className="text-xs">
+            {externalRow?.voice
+              ? t('generation.presetPicker.externalVoice', { voice: externalRow.voice })
+              : t('generation.presetPicker.externalVoiceDefault')}
+          </SelectItem>
+        )}
         {saved.length > 0 && (
           <SelectGroup>
             <SelectLabel className="text-[10px]">

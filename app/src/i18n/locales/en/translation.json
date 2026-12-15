@@ -1040,7 +1040,9 @@
       "gender": {
         "male": "male",
         "female": "female"
-      }
+      },
+      "externalVoice": "External model voice: {{voice}}",
+      "externalVoiceDefault": "External model voice: its default"
     },
     "queue": {
       "title": "Queue",

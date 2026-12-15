@@ -971,7 +971,9 @@
       "gender": {
         "male": "male",
         "female": "female"
-      }
+      },
+      "externalVoice": "বাহ্যিক মডেলের কণ্ঠ: {{voice}}",
+      "externalVoiceDefault": "বাহ্যিক মডেলের কণ্ঠ: ডিফল্ট"
     },
     "queue": {
       "title": "Queue",

@@ -970,7 +970,9 @@
       "gender": {
         "male": "male",
         "female": "female"
-      }
+      },
+      "externalVoice": "Giọng mô hình ngoài: {{voice}}",
+      "externalVoiceDefault": "Giọng mô hình ngoài: mặc định"
     },
     "queue": {
       "title": "Queue",

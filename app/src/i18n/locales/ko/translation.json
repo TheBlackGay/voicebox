@@ -1013,7 +1013,9 @@
       "gender": {
         "male": "male",
         "female": "female"
-      }
+      },
+      "externalVoice": "외부 모델 음성: {{voice}}",
+      "externalVoiceDefault": "외부 모델 음성: 모델 기본값"
     },
     "queue": {
       "title": "Queue",

@@ -1040,7 +1040,9 @@
       "gender": {
         "male": "masculina",
         "female": "feminina"
-      }
+      },
+      "externalVoice": "Voz do modelo externo: {{voice}}",
+      "externalVoiceDefault": "Voz do modelo externo: a padrão"
     },
     "queue": {
       "title": "Fila",
