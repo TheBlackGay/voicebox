@@ -41,7 +41,8 @@
     },
     "dictate": {
       "needsSetup": "La dettatura richiede configurazione. Segui l'elenco in questa pagina."
-    }
+    },
+    "changeModelAria": "Cambia modello di trascrizione"
   },
   "common": {
     "cancel": "Annulla",

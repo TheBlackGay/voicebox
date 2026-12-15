@@ -41,7 +41,8 @@
     },
     "dictate": {
       "needsSetup": "La dictée doit être configurée. Suivez la liste de cette page."
-    }
+    },
+    "changeModelAria": "Changer le modèle de transcription"
   },
   "common": {
     "cancel": "Annuler",

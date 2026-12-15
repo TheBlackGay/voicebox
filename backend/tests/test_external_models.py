@@ -339,3 +339,25 @@ def test_stt_model_pattern_accepts_external_ids():
                 "chord_toggle_to_talk_keys": [],
             }
         )
+
+
+def test_delete_heals_capture_stt_pointer(db):
+    from backend.database import CaptureSettings as DBCaptureSettings
+
+    a = ext_service.create_row(
+        db, {"capability": "stt", "base_url": "http://a/v1", "model": "asr-a"}
+    )
+    b = ext_service.create_row(
+        db, {"capability": "stt", "base_url": "http://b/v1", "model": "asr-b"}
+    )
+    cap = DBCaptureSettings(id=1, stt_model=f"external:stt:{a.id}", language="auto")
+    db.add(cap)
+    db.commit()
+
+    ext_service.delete_row(db, a)
+    db.refresh(cap)
+    assert cap.stt_model == f"external:stt:{b.id}"
+
+    ext_service.delete_row(db, b)
+    db.refresh(cap)
+    assert cap.stt_model == "turbo"

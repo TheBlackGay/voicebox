@@ -41,7 +41,8 @@
     },
     "dictate": {
       "needsSetup": "Dictation needs setup. Follow the checklist on this page."
-    }
+    },
+    "changeModelAria": "Change transcription model"
   },
   "common": {
     "cancel": "Cancel",

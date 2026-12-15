@@ -1,9 +1,13 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import type { CapabilityId, CapabilityReadiness } from '@/lib/api/types';
-import { isCapabilityUsable, useReadiness } from '@/lib/hooks/useReadiness';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import type { CaptureSettingsUpdate, CapabilityId, CapabilityReadiness } from '@/lib/api/types';
+import { PARAKEET_MODEL, WHISPER_SIZES, sttModelFullLabel } from '@/lib/constants/stt';
+import { externalModelDisplayName, useExternalModels } from '@/lib/hooks/useExternalModels';
+import { READINESS_QUERY_KEY, isCapabilityUsable, useReadiness } from '@/lib/hooks/useReadiness';
 import { useServerHealth } from '@/lib/hooks/useServer';
 import { useCaptureSettings } from '@/lib/hooks/useSettings';
 import { cn } from '@/lib/utils/cn';
@@ -22,6 +26,56 @@ function dotClass(capability: CapabilityReadiness | undefined, serverDown: boole
   if (capability.state === 'ready') return 'bg-emerald-500';
   if (capability.state === 'downloading' || capability.state === 'loading') return 'bg-sky-500';
   return 'bg-amber-500';
+}
+
+const EXTERNAL_STT_PREFIX = 'external:stt:';
+
+/**
+ * Inline model picker for a capability whose configured model vanished (an
+ * external row was deleted): pick any whisper size, Parakeet, or the
+ * remaining external STT rows — writes straight into capture settings.
+ */
+function SttFixSelect() {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const { settings, update } = useCaptureSettings();
+  const { models } = useExternalModels();
+
+  const externals = (models ?? []).filter((m) => m.capability === 'stt');
+  const options: string[] = [
+    ...WHISPER_SIZES,
+    PARAKEET_MODEL,
+    ...externals.map((m) => `${EXTERNAL_STT_PREFIX}${m.id}`),
+  ];
+  const value = settings?.stt_model ?? '';
+  const labelFor = (id: string) => {
+    if (id.startsWith(EXTERNAL_STT_PREFIX)) {
+      const row = externals.find((m) => m.id === Number(id.slice(EXTERNAL_STT_PREFIX.length)));
+      return sttModelFullLabel(id, row ? externalModelDisplayName(row) : undefined);
+    }
+    return sttModelFullLabel(id);
+  };
+
+  return (
+    <Select
+      value={value}
+      onValueChange={(v) => {
+        update({ stt_model: v as CaptureSettingsUpdate['stt_model'] });
+        queryClient.invalidateQueries({ queryKey: READINESS_QUERY_KEY });
+      }}
+    >
+      <SelectTrigger className="h-7 w-full text-xs" aria-label={t('readiness.changeModelAria')}>
+        <SelectValue placeholder="…" />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((id) => (
+          <SelectItem key={id} value={id} className="text-xs">
+            {labelFor(id)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
 }
 
 /** Rail button whose dot summarises readiness; its popover lists each capability. */
@@ -74,31 +128,51 @@ export function ReadinessStatusButton() {
         {serverDown ? (
           <p className="px-2 pb-2 text-sm">{t('readiness.serverDown.title')}</p>
         ) : (
-          capabilities.map((capability) => (
-            <button
-              key={capability.id}
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                navigate({ to: fixPath(capability.id) });
-              }}
-              className="flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-muted/60"
-            >
-              <span
-                className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', dotClass(capability, false))}
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm">{t(`readiness.capability.${capability.id}`)}</span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  {capability.display_name}
-                  {' · '}
-                  {capability.state === 'downloading' && capability.progress != null
-                    ? `${t('readiness.state.downloading')} ${Math.round(capability.progress)}%`
-                    : t(`readiness.state.${capability.state}`)}
-                </span>
-              </span>
-            </button>
-          ))
+          capabilities.map((capability) =>
+            (() => {
+              const pickable =
+                (capability.id === 'dictation' || capability.id === 'transcription') &&
+                capability.state === 'needs_setup' &&
+                capability.fix === 'choose_another';
+              const rowClass =
+                'flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-muted/60';
+              const inner = (
+                <>
+                  <span
+                    className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', dotClass(capability, false))}
+                  />
+                  <span className="min-w-0 flex-1 space-y-1">
+                    <span className="block text-sm">{t(`readiness.capability.${capability.id}`)}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {capability.display_name}
+                      {' · '}
+                      {capability.state === 'downloading' && capability.progress != null
+                        ? `${t('readiness.state.downloading')} ${Math.round(capability.progress)}%`
+                        : t(`readiness.state.${capability.state}`)}
+                    </span>
+                    {pickable ? <SttFixSelect /> : null}
+                  </span>
+                </>
+              );
+              return pickable ? (
+                <div key={capability.id} className={rowClass}>
+                  {inner}
+                </div>
+              ) : (
+                <button
+                  key={capability.id}
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    navigate({ to: fixPath(capability.id) });
+                  }}
+                  className={rowClass}
+                >
+                  {inner}
+                </button>
+              );
+            })(),
+          )
         )}
       </PopoverContent>
     </Popover>

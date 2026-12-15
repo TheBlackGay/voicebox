@@ -41,7 +41,8 @@
     },
     "dictate": {
       "needsSetup": "聽寫需要設定。請依照本頁的清單操作。"
-    }
+    },
+    "changeModelAria": "改選轉錄模型"
   },
   "common": {
     "cancel": "取消",

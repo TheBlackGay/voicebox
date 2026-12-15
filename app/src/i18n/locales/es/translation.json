@@ -41,7 +41,8 @@
     },
     "dictate": {
       "needsSetup": "El dictado requiere configuración. Sigue la lista de esta página."
-    }
+    },
+    "changeModelAria": "Cambiar modelo de transcripción"
   },
   "common": {
     "cancel": "Cancelar",

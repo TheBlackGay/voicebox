@@ -2154,6 +2154,7 @@
     },
     "dictate": {
       "needsSetup": "Đọc chính tả cần được thiết lập. Hãy làm theo danh sách kiểm tra trên trang này."
-    }
+    },
+    "changeModelAria": "Đổi mô hình chép lại"
   }
 }

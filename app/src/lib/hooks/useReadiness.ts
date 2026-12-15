@@ -49,6 +49,8 @@ export function describeCapability(
     case 'loading':
       return t('readiness.reason.loading', params);
     case 'needs_setup':
+      // The backend's reason is more specific (e.g. a deleted external row).
+      if (capability.reason) return capability.reason;
       // No engine means the configured model name matched no known model.
       return capability.engine
         ? t('readiness.reason.unavailable', params)

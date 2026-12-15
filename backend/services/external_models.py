@@ -198,7 +198,35 @@ def delete_row(db: Session, row: DBExternalModel) -> None:
     refresh_cache(db)
     _notify_backends()
     _sync_llm_from_view(db)
+    if capability == "stt":
+        _heal_stt_pointer(db, row.id)
     logger.info("External model deleted: #%s (%s)", row.id, capability)
+
+
+def _heal_stt_pointer(db: Session, deleted_id: int) -> None:
+    """Re-point capture settings off a deleted external STT row.
+
+    Without this the readiness checklist keeps naming the vanished row
+    ("needs setup") until the user notices and picks another model.
+    """
+    from .settings import _get_or_create_capture_row
+
+    cap = _get_or_create_capture_row(db)
+    if cap.stt_model != f"external:stt:{deleted_id}":
+        return
+    remaining = (
+        db.query(DBExternalModel)
+        .filter(DBExternalModel.capability == "stt")
+        .order_by(DBExternalModel.id)
+        .all()
+    )
+    cap.stt_model = f"external:stt:{remaining[0].id}" if remaining else "turbo"
+    db.commit()
+    logger.info(
+        "Re-pointed capture stt_model off deleted external row %s -> %s",
+        deleted_id,
+        cap.stt_model,
+    )
 
 
 # -- custom_llm_* view (capture settings) ----------------------------------

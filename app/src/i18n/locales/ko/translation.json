@@ -41,7 +41,8 @@
     },
     "dictate": {
       "needsSetup": "받아쓰기 설정이 필요합니다. 이 페이지의 체크리스트를 따르세요."
-    }
+    },
+    "changeModelAria": "전사 모델 변경"
   },
   "common": {
     "cancel": "취소",
