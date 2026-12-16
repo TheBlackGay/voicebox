@@ -97,6 +97,11 @@ def build_engine_capabilities() -> list[dict[str, Any]]:
     # there are no local weights, preset voices, or instruct styles.
     from ..services.external_models import all_rows
 
+    # External shell models advertise no language table of their own; borrow
+    # the most multilingual engine's list so capability consumers (the
+    # generate box language picker) stay linked instead of empty.
+    qwen_languages = next((c.languages for c in configs if c.engine == "qwen"), [])
+
     for row in all_rows():
         if row.capability != "tts":
             continue
@@ -110,7 +115,7 @@ def build_engine_capabilities() -> list[dict[str, Any]]:
                         "model_name": engine_id,
                         "display_name": row.display_name,
                         "model_size": None,
-                        "languages": [],
+                        "languages": list(qwen_languages),
                     }
                 ],
                 "instruct": False,

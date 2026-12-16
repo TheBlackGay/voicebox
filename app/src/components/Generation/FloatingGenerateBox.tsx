@@ -876,11 +876,15 @@ export function FloatingGenerateBox({
                     name="language"
                     render={({ field }) => {
                       const serverLangs = languagesFor(caps, watchedModelSize);
-                      const engineLangs = serverLangs
-                        ? serverLangs
-                            .filter((code): code is LanguageCode => code in ALL_LANGUAGES)
-                            .map((code) => ({ value: code, label: ALL_LANGUAGES[code] }))
-                        : getLanguageOptionsForEngine(engine);
+                      // Empty/unknown capability languages (external shell
+                      // models advertise none) fall back to the engine map's
+                      // superset so the language picker stays linked + populated.
+                      const engineLangs =
+                        serverLangs && serverLangs.length > 0
+                          ? serverLangs
+                              .filter((code): code is LanguageCode => code in ALL_LANGUAGES)
+                              .map((code) => ({ value: code, label: ALL_LANGUAGES[code] }))
+                          : getLanguageOptionsForEngine(engine);
                       return (
                         <FormItem className="flex-1 space-y-0">
                           <Select onValueChange={field.onChange} value={field.value}>
